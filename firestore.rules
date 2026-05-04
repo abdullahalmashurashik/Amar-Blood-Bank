@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // --- Global Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // --- Donor Validation ---
+    function isValidDonor(data) {
+      return data.name is string && data.name.size() <= 100 &&
+             data.phone is string && data.phone.size() <= 20 &&
+             data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] &&
+             data.union is string &&
+             data.area is string &&
+             data.uid is string;
+    }
+
+    function isAdmin() { 
+      return isSignedIn() && (
+        request.auth.token.email == "abdullahalmashurashik@gmail.com"
+      ); 
+    }
+
+    // --- Global Safety Net ---
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Collections ---
+    match /donors/{donorId} {
+      allow read: if isSignedIn();
+      
+      allow create: if isSignedIn();
+      
+      allow update: if isAdmin() || (
+                      isSignedIn() && 
+                      incoming().uid == existing().uid
+                    );
+                      
+      allow delete: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+    }
+
+    match /requests/{requestId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+
+    match /siteStats/main {
+      allow read: if true;
+      allow write: if true;
+    }
+  }
+}

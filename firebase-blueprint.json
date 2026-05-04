@@ -1,0 +1,40 @@
+{
+  "entities": {
+    "Donor": {
+      "title": "Donor",
+      "description": "A blood donor in Muktagachha.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+        "lastDonationDate": { "type": "string", "format": "date" },
+        "union": { "type": "string" },
+        "area": { "type": "string" },
+        "uid": { "type": "string" }
+      },
+      "required": ["name", "phone", "bloodGroup", "union", "area", "uid"]
+    },
+    "SiteStats": {
+      "title": "SiteStats",
+      "description": "General statistics for the application.",
+      "type": "object",
+      "properties": {
+        "visitorCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "/donors/{donorId}": {
+      "schema": "Donor",
+      "description": "Collection of all registered blood donors."
+    },
+    "/siteStats/main": {
+      "schema": "SiteStats",
+      "description": "Singleton for storage of general statistics."
+    }
+  }
+}

@@ -1,3 +1,11 @@
+export interface Admin {
+  id?: string;
+  email: string;
+  password?: string;
+  role: 'super_admin' | 'admin';
+  createdAt?: any;
+}
+
 export interface Donor {
   id?: string;
   name: string;
@@ -22,6 +30,12 @@ export interface BloodRequest {
   id?: string;
   patientName: string;
   patientProblem: string;
+  patientAddress?: string; // Legacy field
+  patientDivision?: string;
+  patientDistrict?: string;
+  patientUpazila?: string;
+  patientUnion?: string;
+  patientArea?: string;
   bloodGroup: string;
   amount: number;
   hemoglobin: number;

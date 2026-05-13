@@ -6,12 +6,12 @@
 import { useState, useEffect } from 'react';
 import React from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { collection, getDocs, doc, setDoc, getDoc, getDocFromServer, onSnapshot, updateDoc, deleteDoc, increment, serverTimestamp } from 'firebase/firestore'; 
-import { Pencil, Droplet, X, Phone, MapPin, Mail, Facebook, History, Trash2, Users, Eye, LogOut, Menu } from 'lucide-react';
+import { collection, getDocs, doc, setDoc, getDoc, getDocFromServer, onSnapshot, updateDoc, deleteDoc, increment, serverTimestamp, query, where } from 'firebase/firestore'; 
+import { Pencil, Droplet, X, Phone, MapPin, Mail, Facebook, History, Trash2, Users, Eye, LogOut, Menu, ShieldCheck } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import CustomSelect from '@/src/components/ui/CustomSelect';
 import { auth, db, provider } from '@/src/lib/firebase';
-import { Donor, BloodRequest } from '@/src/types';
+import { Donor, BloodRequest, Admin } from '@/src/types';
 import { MUKTAGACHA_DATA, LOCATIONS, UPAZILAS, UNIONS } from '@/src/constants';
 import AdminDashboard from '@/src/components/AdminDashboard';
 import RequestForm from '@/src/components/RequestForm';
@@ -222,6 +222,13 @@ const BloodRequestCard: React.FC<{
             {req.patientName || 'অজ্ঞাত রোগী'}
           </h4>
           <p className="text-red-600 font-bold text-sm mt-0.5">{req.patientProblem}</p>
+          {req.patientArea || req.patientUnion || req.patientUpazila || req.patientDistrict || req.patientDivision ? (
+            <p className="text-[10px] text-gray-400 font-bold mt-1 truncate">
+              ঠিকানা: {[req.patientArea, req.patientUnion, req.patientUpazila, req.patientDistrict].filter(Boolean).join(', ')}
+            </p>
+          ) : req.patientAddress && (
+            <p className="text-[10px] text-gray-400 font-bold mt-1">ঠিকানা: {req.patientAddress}</p>
+          )}
           <div className="flex items-center gap-1.5 text-gray-500 mt-1.5">
             <MapPin size={14} className="shrink-0" />
             <span className="text-[13px] font-medium truncate">{req.hospital}</span>
@@ -327,6 +334,23 @@ const BloodRequestCard: React.FC<{
   );
 }
 
+const handleGoogleSignIn = async () => {
+    try {
+      const result = await signInWithPopup(auth, provider);
+      return !!result.user;
+    } catch (error: any) {
+      console.error('Sign-in error:', error);
+      if (error.code === 'auth/popup-blocked') {
+        alert('আপনার ব্রাউজারে পপআপ ব্লক করা আছে। অনুগ্রহ করে পপআপ এলাউ করুন অথবা ক্রোম ব্রাউজার দিয়ে সরাসরি ওপেন করুন।');
+      } else if (error.code === 'auth/unauthorized-domain') {
+        alert('এই ডোমেইনটি (Domain) ফায়ারবেস অথেন্টিকেশন সেকশনে (Authorized Domains) যুক্ত করা নেই। অনুগ্রহ করে অ্যাডমিনকে জানান।');
+      } else {
+        alert('সাইন ইন করতে সমস্যা হচ্ছে। সরাসরি ব্রাউজার দিয়ে amarbloodbank.netlify.app ওপেন করে ট্রাই করুন।');
+      }
+      return false;
+    }
+  };
+
 const LoginView: React.FC = () => {
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-6 bg-[radial-gradient(#fee2e2_1px,transparent_1px)] [background-size:20px_20px]">
@@ -353,7 +377,7 @@ const LoginView: React.FC = () => {
         </div>
 
         <button 
-          onClick={() => signInWithPopup(auth, provider).catch(console.error)}
+          onClick={() => handleGoogleSignIn()}
           className="w-full bg-white border-2 border-gray-100 hover:border-red-100 p-4 rounded-2xl flex items-center justify-center gap-4 transition-all hover:shadow-lg active:scale-95 group"
         >
           <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" className="w-6 h-6" alt="Google" />
@@ -402,19 +426,76 @@ export default function App() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [visitorCount, setVisitorCount] = useState(0);
   const [showAdminPasswordPrompt, setShowAdminPasswordPrompt] = useState(false);
+  const [adminEmailValue, setAdminEmailValue] = useState('');
   const [adminPasswordValue, setAdminPasswordValue] = useState('');
   const [isAdminAuth, setIsAdminAuth] = useState(false);
+  const [currentAdmin, setCurrentAdmin] = useState<Admin | null>(null);
 
-  const handleAdminPasswordCheck = () => {
-    if (adminPasswordValue === '55555555') {
+  const handleAdminLogin = async () => {
+    if (!adminEmailValue || !adminPasswordValue) {
+        alert('ইমেইল এবং পাসওয়ার্ড উভয়ই প্রদান করুন!');
+        return;
+    }
+
+    // Check if Firebase Auth is already signed in and matches
+    const isGoogleAuthCorrect = auth.currentUser?.email?.toLowerCase() === adminEmailValue.toLowerCase();
+
+    // Super admin hardcoded check
+    if (adminEmailValue.toLowerCase() === 'abdullahalmashurashik@gmail.com' && adminPasswordValue === '55555555') {
+       if (!isGoogleAuthCorrect && !auth.currentUser) {
+          const confirmLogin = confirm('সুপার অ্যাডমিন হিসেবে ফায়ারবেস অথেন্টিকেশন প্রয়োজন। গুগল দিয়ে সাইন ইন করতে চান?');
+          if (confirmLogin) {
+              const success = await handleGoogleSignIn();
+              if (!success) return;
+          } else {
+             return;
+          }
+       } else if (auth.currentUser && auth.currentUser.email !== 'abdullahalmashurashik@gmail.com') {
+          alert('আপনি বর্তমানে অন্য একটি ইমেইল দিয়ে লগইন করা আছেন। অনুগ্রহ করে লগ আউট করে সুপার অ্যাডমিন ইমেইল দিয়ে ট্রাই করুন।');
+          return;
+       }
+
+       const superAdmin: Admin = { email: adminEmailValue, role: 'super_admin' };
+       setCurrentAdmin(superAdmin);
+       setIsAdminAuth(true);
+       setShowAdminPasswordPrompt(false);
+       setAdminEmailValue('');
+       setAdminPasswordValue('');
+       setView('admin');
+       setIsMenuOpen(false);
+       return;
+    }
+
+    // Check Firestore for other admins
+    try {
+      if (!auth.currentUser) {
+         alert('অনুগ্রহ করে প্রথমে গুগল দিয়ে সাইন ইন করুন (Donors Login)।');
+         return;
+      }
+
+      const q = query(collection(db, 'admins'), where('email', '==', adminEmailValue.toLowerCase().trim()), where('password', '==', adminPasswordValue));
+      const querySnapshot = await getDocs(q);
+      if (!querySnapshot.empty) {
+        const adminData = querySnapshot.docs[0].data() as Admin;
+        // Verify current google user email matches the admin record email
+        if (auth.currentUser.email?.toLowerCase() !== adminData.email.toLowerCase()) {
+           alert('আপনার গুগল ইমেইল এবং অ্যাডমিন ইমেইল মিলছে না।');
+           return;
+        }
+
+        setCurrentAdmin({ ...adminData, id: querySnapshot.docs[0].id });
         setIsAdminAuth(true);
         setShowAdminPasswordPrompt(false);
+        setAdminEmailValue('');
         setAdminPasswordValue('');
         setView('admin');
         setIsMenuOpen(false);
-    } else {
-        alert('ভুল পাসওয়ার্ড!');
-        setAdminPasswordValue('');
+      } else {
+        alert('ভুল ইমেইল অথবা পাসওয়ার্ড!');
+      }
+    } catch (error) {
+      console.error("Admin login error", error);
+      alert('লগইন করতে সমস্যা হচ্ছে। সেশন চেক করুন।');
     }
   };
 
@@ -505,7 +586,18 @@ export default function App() {
       (d.district && d.district.toLowerCase().includes(searchTerm.toLowerCase()));
     return matchesGroup && matchesSearch;
   });
-  const isProfileComplete = myProfile && myProfile.name && myProfile.phone && myProfile.bloodGroup && myProfile.union && myProfile.area;
+  const isProfileComplete = !!(
+    myProfile && 
+    myProfile.name?.trim() && 
+    myProfile.phone?.trim() && 
+    myProfile.facebookURL?.trim() && 
+    myProfile.bloodGroup && 
+    myProfile.division && 
+    myProfile.district && 
+    myProfile.upazila && 
+    myProfile.union && 
+    myProfile.area?.trim()
+  );
   
   const scrollToProfile = () => {
     setView('profile');
@@ -576,22 +668,31 @@ export default function App() {
 
                     <h2 className="text-xl font-bold text-gray-800 mt-2">অ্যাডমিন লগইন</h2>
 
-                    <div className="w-full flex flex-col gap-6">
-                        <div className="w-full border-2 border-[#D4A373]/30 rounded-2xl p-1 shadow-sm">
+                    <div className="w-full flex flex-col gap-4">
+                        <div className="w-full border-2 border-red-50 rounded-2xl p-1 shadow-sm">
+                            <input 
+                                type="email" 
+                                value={adminEmailValue} 
+                                onChange={(e) => setAdminEmailValue(e.target.value)} 
+                                placeholder="ইমেইল এড্রেস" 
+                                className="w-full px-4 py-3 rounded-[14px] outline-none bg-white text-gray-800 font-medium placeholder:text-gray-300 focus:ring-1 focus:ring-red-200"
+                                autoFocus
+                            />
+                        </div>
+                        <div className="w-full border-2 border-red-50 rounded-2xl p-1 shadow-sm">
                             <input 
                                 type="password" 
                                 value={adminPasswordValue} 
                                 onChange={(e) => setAdminPasswordValue(e.target.value)} 
-                                placeholder="পাসওয়ার্ড প্রবেশ করান" 
-                                className="w-full px-4 py-4 rounded-[14px] text-center outline-none bg-white text-gray-800 font-medium placeholder:text-gray-300 focus:ring-1 focus:ring-[#D4A373]/50"
-                                onKeyDown={(e) => e.key === 'Enter' && handleAdminPasswordCheck()}
-                                autoFocus
+                                placeholder="পাসওয়ার্ড" 
+                                className="w-full px-4 py-3 rounded-[14px] outline-none bg-white text-gray-800 font-medium placeholder:text-gray-300 focus:ring-1 focus:ring-red-200"
+                                onKeyDown={(e) => e.key === 'Enter' && handleAdminLogin()}
                             />
                         </div>
 
                         <button 
-                            onClick={handleAdminPasswordCheck}
-                            className="w-full bg-[#FF8C32] hover:bg-[#FF7A00] text-white font-black py-4 rounded-[20px] shadow-lg shadow-orange-100 active:scale-95 transition-all text-lg"
+                            onClick={handleAdminLogin}
+                            className="w-full bg-red-600 hover:bg-red-700 text-white font-black py-4 rounded-[20px] shadow-lg shadow-red-100 active:scale-95 transition-all text-lg mt-2"
                         >
                             লগ ইন
                         </button>
@@ -734,14 +835,18 @@ export default function App() {
               <h2 className="text-xl font-black text-gray-800">এডমিন প্যানেল</h2>
             </div>
             <button 
-              onClick={() => setView('list')} 
+              onClick={() => {
+                  setView('list');
+                  setIsAdminAuth(false);
+                  setCurrentAdmin(null);
+              }} 
               className="bg-red-50 text-red-600 px-4 py-2 rounded-xl font-black text-xs border border-red-100 shadow-sm transition-all active:scale-95 hover:bg-red-600 hover:text-white"
             >
               লগ আউট
             </button>
           </div>
           <div className="max-w-md mx-auto">
-            <AdminDashboard donors={donors} bloodRequests={bloodRequests} onUpdate={refreshData} />
+            <AdminDashboard donors={donors} bloodRequests={bloodRequests} onUpdate={refreshData} currentAdmin={currentAdmin!} />
           </div>
         </div>
       ) : (
@@ -790,7 +895,7 @@ export default function App() {
                      <img src={myProfile?.photoURL || user?.photoURL || ''} className="w-9 h-9 rounded-full border-2 border-red-100 object-cover shadow-sm bg-white" />
                    </div>
                  ) : (
-                   <button onClick={() => signInWithPopup(auth, provider)} className="text-[10px] bg-red-600 text-white px-3 py-2 rounded-xl font-bold shadow-sm shrink-0 transform active:scale-95 transition-transform">লগইন</button>
+                   <button onClick={handleGoogleSignIn} className="text-[10px] bg-red-600 text-white px-3 py-2 rounded-xl font-bold shadow-sm shrink-0 transform active:scale-95 transition-transform">লগইন</button>
                  )}
               </div>
             </div>
@@ -1080,6 +1185,18 @@ function ProfileView({
 
   const handleSave = async () => {
     if (loading) return;
+    
+    // Validation
+    if (!formData.name?.trim()) { alert('নাম আবশ্যিক'); return; }
+    if (!formData.phone?.trim()) { alert('ফোন নম্বর আবশ্যিক'); return; }
+    if (!formData.facebookURL?.trim()) { alert('ফেসবুক প্রোফাইল লিংক আবশ্যিক'); return; }
+    if (!formData.division) { alert('বিভাগ নির্বাচন করুন'); return; }
+    if (!formData.district) { alert('জেলা নির্বাচন করুন'); return; }
+    if (!formData.upazila) { alert('উপজেলা নির্বাচন করুন'); return; }
+    if (!formData.union) { alert('ইউনিয়ন/এলাকা নির্বাচন করুন'); return; }
+    if (!formData.area?.trim()) { alert('এলাকা/গ্রাম আবশ্যিক'); return; }
+    if (!formData.bloodGroup) { alert('রক্তের গ্রুপ নির্বাচন করুন'); return; }
+
     setLoading(true);
     try {
         let locationType: 'city_corporation' | 'union' | undefined;
@@ -1141,10 +1258,22 @@ function ProfileView({
         
         {isEditing ? (
             <div className="flex flex-col gap-3">
-                <input value={formData.name || ''} onChange={e => setFormData({...formData, name: e.target.value})} className="p-2 border rounded" placeholder="পুরো নাম" />
-                <input value={formData.phone || ''} onChange={e => setFormData({...formData, phone: e.target.value})} className="p-2 border rounded" placeholder="ফোন নম্বর" />
-                <input value={formData.email || ''} onChange={e => setFormData({...formData, email: e.target.value})} className="p-2 border rounded" placeholder="ইমেইল অ্যাড্রেস" />
-                <input value={formData.facebookURL || ''} onChange={e => setFormData({...formData, facebookURL: e.target.value})} className="p-2 border rounded" placeholder="ফেসবুক প্রোফাইল লিংক" />
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] text-gray-400 ml-1 font-bold">পুরো নাম <span className="text-red-500">*</span></label>
+                    <input value={formData.name || ''} onChange={e => setFormData({...formData, name: e.target.value})} className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-red-500 outline-none" placeholder="পুরো নাম" />
+                </div>
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] text-gray-400 ml-1 font-bold">ফোন নম্বর <span className="text-red-500">*</span></label>
+                    <input value={formData.phone || ''} onChange={e => setFormData({...formData, phone: e.target.value})} className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-red-500 outline-none" placeholder="ফোন নম্বর" />
+                </div>
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] text-gray-400 ml-1 font-bold">ইমেইল অ্যাড্রেস</label>
+                    <input value={formData.email || ''} onChange={e => setFormData({...formData, email: e.target.value})} className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-red-500 outline-none" placeholder="ইমেইল অ্যাড্রেস" />
+                </div>
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] text-gray-400 ml-1 font-bold">ফেসবুক প্রোফাইল লিংক <span className="text-red-500">*</span></label>
+                    <input value={formData.facebookURL || ''} onChange={e => setFormData({...formData, facebookURL: e.target.value})} className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-red-500 outline-none" placeholder="ফেসবুক প্রোফাইল লিংক" />
+                </div>
                 
                 <div className="bg-gray-50 p-4 rounded-2xl border border-gray-100">
                     <label className="text-xs font-black text-gray-400 uppercase tracking-tighter mb-2 block">রক্তদানের ইতিহাস</label>
@@ -1188,65 +1317,80 @@ function ProfileView({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <CustomSelect 
-                        label="বিভাগ"
-                        value={formData.division || ''}
-                        options={Object.keys(LOCATIONS)}
-                        onChange={val => setFormData({...formData, division: val, district: ''})}
-                        placeholder="বিভাগ"
-                    />
-                    <CustomSelect 
-                        label="জেলা"
-                        value={formData.district || ''}
-                        options={formData.division ? LOCATIONS[formData.division as keyof typeof LOCATIONS] : []}
-                        onChange={val => setFormData({...formData, district: val})}
-                        placeholder="জেলা"
-                    />
+                    <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-gray-400 ml-1 font-bold">বিভাগ <span className="text-red-500">*</span></label>
+                        <CustomSelect 
+                            label="বিভাগ"
+                            value={formData.division || ''}
+                            options={Object.keys(LOCATIONS)}
+                            onChange={val => setFormData({...formData, division: val, district: ''})}
+                            placeholder="বিভাগ"
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-gray-400 ml-1 font-bold">জেলা <span className="text-red-500">*</span></label>
+                        <CustomSelect 
+                            label="জেলা"
+                            value={formData.district || ''}
+                            options={formData.division ? LOCATIONS[formData.division as keyof typeof LOCATIONS] : []}
+                            onChange={val => setFormData({...formData, district: val})}
+                            placeholder="জেলা"
+                        />
+                    </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <CustomSelect 
-                        label="উপজেলা"
-                        value={formData.upazila || ''}
-                        options={formData.district ? (UPAZILAS[formData.district] || []) : []}
-                        onChange={val => setFormData({...formData, upazila: val, union: '', area: ''})}
-                        placeholder="উপজেলা"
-                    />
-                    {formData.upazila && UNIONS[formData.upazila] ? (
+                    <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-gray-400 ml-1 font-bold">উপজেলা <span className="text-red-500">*</span></label>
                         <CustomSelect 
-                            label="ইউনিয়ন/এলাকা"
-                            value={formData.union || ''}
-                            options={UNIONS[formData.upazila]}
-                            onChange={val => setFormData({...formData, union: val, area: ''})}
-                            placeholder="ইউনিয়ন নির্বাচন করুন"
+                            label="উপজেলা"
+                            value={formData.upazila || ''}
+                            options={formData.district ? (UPAZILAS[formData.district] || []) : []}
+                            onChange={val => setFormData({...formData, upazila: val, union: '', area: ''})}
+                            placeholder="উপজেলা"
                         />
-                    ) : (
-                        <input 
-                            value={formData.union || ''} 
-                            onChange={e => setFormData({...formData, union: e.target.value})} 
-                            className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500" 
-                            placeholder="ইউনিয়ন" 
-                        />
-                    )}
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-gray-400 ml-1 font-bold">ইউনিয়ন/এলাকা <span className="text-red-500">*</span></label>
+                        {formData.upazila && UNIONS[formData.upazila] ? (
+                            <CustomSelect 
+                                label="ইউনিয়ন/এলাকা"
+                                value={formData.union || ''}
+                                options={UNIONS[formData.upazila]}
+                                onChange={val => setFormData({...formData, union: val, area: ''})}
+                                placeholder="ইউনিয়ন নির্বাচন করুন"
+                            />
+                        ) : (
+                            <input 
+                                value={formData.union || ''} 
+                                onChange={e => setFormData({...formData, union: e.target.value})} 
+                                className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500" 
+                                placeholder="ইউনিয়ন" 
+                            />
+                        )}
+                    </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-1 gap-2">
-                    {formData.upazila === "মুক্তাগাছা" && formData.union && MUKTAGACHA_DATA[formData.union as keyof typeof MUKTAGACHA_DATA] ? (
-                        <CustomSelect 
-                            label="এলাকা"
-                            value={formData.area || ''}
-                            options={MUKTAGACHA_DATA[formData.union as keyof typeof MUKTAGACHA_DATA]}
-                            onChange={val => setFormData({...formData, area: val})}
-                            placeholder="এলাকা"
-                        />
-                    ) : (
-                        <input 
-                            value={formData.area || ''} 
-                            onChange={e => setFormData({...formData, area: e.target.value})} 
-                            className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500" 
-                            placeholder="এলাকা/গ্রাম" 
-                        />
-                    )}
+                    <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-gray-400 ml-1 font-bold">এলাকা/গ্রাম <span className="text-red-500">*</span></label>
+                        {formData.upazila === "মুক্তাগাছা" && formData.union && MUKTAGACHA_DATA[formData.union as keyof typeof MUKTAGACHA_DATA] ? (
+                            <CustomSelect 
+                                label="এলাকা"
+                                value={formData.area || ''}
+                                options={MUKTAGACHA_DATA[formData.union as keyof typeof MUKTAGACHA_DATA]}
+                                onChange={val => setFormData({...formData, area: val})}
+                                placeholder="এলাকা"
+                            />
+                        ) : (
+                            <input 
+                                value={formData.area || ''} 
+                                onChange={e => setFormData({...formData, area: e.target.value})} 
+                                className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500" 
+                                placeholder="এলাকা/গ্রাম" 
+                            />
+                        )}
+                    </div>
                 </div>
                 <div className="flex flex-col gap-1">
                     <label className="text-[10px] text-gray-400 ml-1 font-bold">রক্তের গ্রুপ</label>

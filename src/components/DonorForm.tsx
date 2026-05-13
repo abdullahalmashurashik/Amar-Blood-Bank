@@ -20,7 +20,19 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
         e.preventDefault();
         setLoading(true);
         const form = e.target as HTMLFormElement;
-        
+        const name = (form.elements.namedItem('name') as HTMLInputElement).value;
+        const phone = (form.elements.namedItem('phone') as HTMLInputElement).value;
+        const facebookURL = (form.elements.namedItem('facebookURL') as HTMLInputElement).value;
+
+        if (!name.trim()) { alert('নাম আবশ্যিক'); setLoading(false); return; }
+        if (!phone.trim()) { alert('ফোন নম্বর আবশ্যিক'); setLoading(false); return; }
+        if (!facebookURL.trim()) { alert('ফেসবুক প্রোফাইল লিংক আবশ্যিক'); setLoading(false); return; }
+        if (!division) { alert('বিভাগ নির্বাচন করুন'); setLoading(false); return; }
+        if (!district) { alert('জেলা নির্বাচন করুন'); setLoading(false); return; }
+        if (!upazila) { alert('উপজেলা নির্বাচন করুন'); setLoading(false); return; }
+        if (!union) { alert('ইউনিয়ন নির্বাচন করুন'); setLoading(false); return; }
+        if (!area.trim()) { alert('এলাকা আবশ্যিক'); setLoading(false); return; }
+
         let locationType: 'city_corporation' | 'union' | undefined;
         if (upazila === "ময়মনসিংহ সদর" && union === "ময়মনসিংহ সিটি কর্পোরেশন") {
             locationType = 'city_corporation';
@@ -63,72 +75,87 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
                 <h3 className="font-bold text-emerald-600">নতুন রক্তদাতার তথ্য</h3>
             </div>
             
-            <input name="name" placeholder="রক্তদাতার পুরো নাম" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" required />
-            <input name="phone" placeholder="ফোন নম্বর" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" required />
+            <input name="name" placeholder="রক্তদাতার পুরো নাম *" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" required />
+            <input name="phone" placeholder="ফোন নম্বর *" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" required />
             <input name="email" type="email" placeholder="ইমেইল অ্যাড্রেস (ঐচ্ছিক)" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" />
-            <input name="facebookURL" placeholder="ফেসবুক প্রোফাইল লিংক (ঐচ্ছিক)" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" />
+            <input name="facebookURL" placeholder="ফেসবুক প্রোফাইল লিংক *" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" required />
             <input name="photoURL" placeholder="প্রোফাইল ছবির লিংক (ঐচ্ছিক)" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" />
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <CustomSelect 
-                    label="বিভাগ"
-                    value={division}
-                    options={Object.keys(LOCATIONS)}
-                    onChange={val => {setDivision(val); setDistrict(''); setUpazila('');}}
-                    placeholder="বিভাগ"
-                />
-                <CustomSelect 
-                    label="জেলা"
-                    value={district}
-                    options={division ? LOCATIONS[division as keyof typeof LOCATIONS] : []}
-                    onChange={val => {setDistrict(val); setUpazila('');}}
-                    placeholder="জেলা"
-                />
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-gray-400 ml-1">বিভাগ <span className="text-red-500">*</span></label>
+                    <CustomSelect 
+                        label="বিভাগ"
+                        value={division}
+                        options={Object.keys(LOCATIONS)}
+                        onChange={val => {setDivision(val); setDistrict(''); setUpazila('');}}
+                        placeholder="বিভাগ"
+                    />
+                </div>
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-gray-400 ml-1">জেলা <span className="text-red-500">*</span></label>
+                    <CustomSelect 
+                        label="জেলা"
+                        value={district}
+                        options={division ? LOCATIONS[division as keyof typeof LOCATIONS] : []}
+                        onChange={val => {setDistrict(val); setUpazila('');}}
+                        placeholder="জেলা"
+                    />
+                </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <CustomSelect 
-                    label="উপজেলা"
-                    value={upazila}
-                    options={district ? (UPAZILAS[district] || []) : []}
-                    onChange={val => {setUpazila(val); setUnion(''); setArea('');}}
-                    placeholder="উপজেলা"
-                />
-                {upazila && UNIONS[upazila] ? (
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-gray-400 ml-1">উপজেলা <span className="text-red-500">*</span></label>
                     <CustomSelect 
-                        label="ইউনিয়ন/এলাকা"
-                        value={union}
-                        options={UNIONS[upazila]}
-                        onChange={val => {setUnion(val); setArea('');}}
-                        placeholder="ইউনিয়ন নির্বাচন করুন"
+                        label="উপজেলা"
+                        value={upazila}
+                        options={district ? (UPAZILAS[district] || []) : []}
+                        onChange={val => {setUpazila(val); setUnion(''); setArea('');}}
+                        placeholder="উপজেলা"
                     />
-                ) : (
-                    <input 
-                        value={union}
-                        onChange={e => setUnion(e.target.value)}
-                        placeholder="ইউনিয়ন" 
-                        className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" 
-                    />
-                )}
+                </div>
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-gray-400 ml-1">ইউনিয়ন/পৌরসভা <span className="text-red-500">*</span></label>
+                    {upazila && UNIONS[upazila] ? (
+                        <CustomSelect 
+                            label="ইউনিয়ন/এলাকা"
+                            value={union}
+                            options={UNIONS[upazila]}
+                            onChange={val => {setUnion(val); setArea('');}}
+                            placeholder="ইউনিয়ন নির্বাচন করুন"
+                        />
+                    ) : (
+                        <input 
+                            value={union}
+                            onChange={e => setUnion(e.target.value)}
+                            placeholder="ইউনিয়ন" 
+                            className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" 
+                        />
+                    )}
+                </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-1 gap-2">
-                {upazila === "মুক্তাগাছা" && union && MUKTAGACHA_DATA[union as keyof typeof MUKTAGACHA_DATA] ? (
-                    <CustomSelect 
-                        label="এলাকা"
-                        value={area}
-                        options={MUKTAGACHA_DATA[union as keyof typeof MUKTAGACHA_DATA]}
-                        onChange={val => setArea(val)}
-                        placeholder="এলাকা"
-                    />
-                ) : (
-                    <input 
-                        value={area}
-                        onChange={e => setArea(e.target.value)}
-                        placeholder="এলাকা/গ্রাম" 
-                        className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" 
-                    />
-                )}
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-gray-400 ml-1">এলাকা/গ্রাম <span className="text-red-500">*</span></label>
+                    {upazila === "মুক্তাগাছা" && union && MUKTAGACHA_DATA[union as keyof typeof MUKTAGACHA_DATA] ? (
+                        <CustomSelect 
+                            label="এলাকা"
+                            value={area}
+                            options={MUKTAGACHA_DATA[union as keyof typeof MUKTAGACHA_DATA]}
+                            onChange={val => setArea(val)}
+                            placeholder="এলাকা"
+                        />
+                    ) : (
+                        <input 
+                            value={area}
+                            onChange={e => setArea(e.target.value)}
+                            placeholder="এলাকা/গ্রাম" 
+                            className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" 
+                        />
+                    )}
+                </div>
             </div>
 
             <div className="flex flex-col gap-1">

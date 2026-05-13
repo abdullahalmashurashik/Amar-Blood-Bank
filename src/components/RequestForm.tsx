@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { addDoc, collection, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db, auth } from '@/src/lib/firebase';
-import { PATIENT_PROBLEMS } from '@/src/constants';
+import { PATIENT_PROBLEMS, LOCATIONS, UPAZILAS, UNIONS, MUKTAGACHA_DATA } from '@/src/constants';
 import CustomSelect from '@/src/components/ui/CustomSelect';
 import { BloodRequest } from '../types';
 
@@ -14,6 +14,11 @@ const RequestForm: React.FC<{ onCreated: () => void, editData?: BloodRequest }> 
     patientName: editData?.patientName || '',
     contactName: editData?.contactName || '',
     problem: editData?.patientProblem || '',
+    patientDivision: editData?.patientDivision || '',
+    patientDistrict: editData?.patientDistrict || '',
+    patientUpazila: editData?.patientUpazila || '',
+    patientUnion: editData?.patientUnion || '',
+    patientArea: editData?.patientArea || '',
     bloodGroup: editData?.bloodGroup || '',
     amount: editData?.amount?.toString() || '',
     hemoglobin: editData?.hemoglobin?.toString() || '',
@@ -34,9 +39,14 @@ const RequestForm: React.FC<{ onCreated: () => void, editData?: BloodRequest }> 
     }
     setLoading(true);
     
-    const data = {
+    const data: Partial<BloodRequest> = {
         patientName: formData.patientName,
         patientProblem: formData.problem,
+        patientDivision: formData.patientDivision,
+        patientDistrict: formData.patientDistrict,
+        patientUpazila: formData.patientUpazila,
+        patientUnion: formData.patientUnion,
+        patientArea: formData.patientArea,
         bloodGroup: formData.bloodGroup,
         amount: parseInt(formData.amount) || 0,
         hemoglobin: parseFloat(formData.hemoglobin) || 0,
@@ -95,6 +105,77 @@ const RequestForm: React.FC<{ onCreated: () => void, editData?: BloodRequest }> 
                         onChange={val => setFormData({...formData, problem: val})}
                         placeholder="রোগীর সমস্যা"
                     />
+                </div>
+            </div>
+
+            {/* Patient Address: Hierarchical Selection */}
+            <div className="bg-red-50/30 p-4 rounded-2xl border border-red-50 flex flex-col gap-3">
+                <p className="text-[10px] font-black text-red-600 uppercase tracking-widest px-1">রোগীর ঠিকানা (ঐচ্ছিক)</p>
+                
+                <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-gray-400 ml-1 font-bold">বিভাগ</label>
+                        <CustomSelect 
+                            label="বিভাগ"
+                            value={formData.patientDivision}
+                            options={Object.keys(LOCATIONS)}
+                            onChange={val => setFormData({...formData, patientDivision: val, patientDistrict: '', patientUpazila: '', patientUnion: '', patientArea: ''})}
+                            placeholder="বিভাগ"
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-gray-400 ml-1 font-bold">জেলা</label>
+                        <CustomSelect 
+                            label="জেলা"
+                            value={formData.patientDistrict}
+                            options={formData.patientDivision ? LOCATIONS[formData.patientDivision as keyof typeof LOCATIONS] : []}
+                            onChange={val => setFormData({...formData, patientDistrict: val, patientUpazila: '', patientUnion: '', patientArea: ''})}
+                            placeholder="জেলা"
+                        />
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                    <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-gray-400 ml-1 font-bold">উপজেলা</label>
+                        <CustomSelect 
+                            label="উপজেলা"
+                            value={formData.patientUpazila}
+                            options={formData.patientDistrict ? UPAZILAS[formData.patientDistrict] || [] : []}
+                            onChange={val => setFormData({...formData, patientUpazila: val, patientUnion: '', patientArea: ''})}
+                            placeholder="উপজেলা"
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                        <label className="text-[10px] text-gray-400 ml-1 font-bold">ইউনিয়ন/পৌরসভা</label>
+                        <CustomSelect 
+                            label="ইউনিয়ন"
+                            value={formData.patientUnion}
+                            options={formData.patientUpazila ? UNIONS[formData.patientUpazila] || [] : []}
+                            onChange={val => setFormData({...formData, patientUnion: val, patientArea: ''})}
+                            placeholder="ইউনিয়ন"
+                        />
+                    </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] text-gray-400 ml-1 font-bold">এলাকা</label>
+                    {formData.patientUnion && MUKTAGACHA_DATA[formData.patientUnion as keyof typeof MUKTAGACHA_DATA] ? (
+                        <CustomSelect 
+                            label="এলাকা"
+                            value={formData.patientArea}
+                            options={MUKTAGACHA_DATA[formData.patientUnion as keyof typeof MUKTAGACHA_DATA]}
+                            onChange={val => setFormData({...formData, patientArea: val})}
+                            placeholder="এলাকা নির্বাচন করুন"
+                        />
+                    ) : (
+                        <input 
+                            value={formData.patientArea}
+                            onChange={e => setFormData({...formData, patientArea: e.target.value})}
+                            placeholder="এলাকার নাম লিখুন" 
+                            className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-red-500 outline-none w-full" 
+                        />
+                    )}
                 </div>
             </div>
 

@@ -4,23 +4,10 @@ service cloud.firestore {
     
     // --- Global Helpers ---
     function isSignedIn() { return request.auth != null; }
-    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
-    function incoming() { return request.resource.data; }
-    function existing() { return resource.data; }
-
-    // --- Donor Validation ---
-    function isValidDonor(data) {
-      return data.name is string && data.name.size() <= 100 &&
-             data.phone is string && data.phone.size() <= 20 &&
-             data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] &&
-             data.union is string &&
-             data.area is string &&
-             data.uid is string;
-    }
-
     function isAdmin() { 
       return isSignedIn() && (
-        request.auth.token.email == "abdullahalmashurashik@gmail.com"
+        request.auth.token.email == "abdullahalmashurashik@gmail.com" ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.token.email))
       ); 
     }
 
@@ -30,22 +17,24 @@ service cloud.firestore {
     }
 
     // --- Collections ---
+    match /admins/{adminEmail} {
+      // সুপার এডমিন এবং সাব-এডমিন সবাই এডমিন লিস্ট দেখতে পারবে
+      allow read: if isAdmin();
+      // শুধুমাত্র সুপার এডমিন নতুন এডমিন যোগ বা ডিলিট করতে পারবে
+      allow write: if isSignedIn() && request.auth.token.email == "abdullahalmashurashik@gmail.com";
+    }
+
     match /donors/{donorId} {
       allow read: if isSignedIn();
-      
       allow create: if isSignedIn();
-      
-      allow update: if isAdmin() || (
-                      isSignedIn() && 
-                      incoming().uid == existing().uid
-                    );
-                      
-      allow delete: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow update: if isAdmin() || (isSignedIn() && request.resource.data.uid == resource.data.uid);
+      allow delete: if isAdmin();
     }
 
     match /requests/{requestId} {
       allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isAdmin();
       allow delete: if isAdmin();
     }
 

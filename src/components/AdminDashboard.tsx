@@ -1,18 +1,71 @@
-import React, { useState } from 'react';
-import { Donor, BloodRequest } from '@/src/types';
-import { doc, deleteDoc, updateDoc, collection, addDoc } from 'firebase/firestore';
+import React, { useState, useEffect } from 'react';
+import { Donor, BloodRequest, Admin } from '@/src/types';
+import { doc, deleteDoc, updateDoc, collection, addDoc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '@/src/lib/firebase';
 import { PATIENT_PROBLEMS, MUKTAGACHA_DATA, LOCATIONS, UPAZILAS, UNIONS } from '@/src/constants';
 import CustomSelect from '@/src/components/ui/CustomSelect';
-import { Trash2, CheckCircle2, UserPlus, Clock, Search, Edit2, X, Save } from 'lucide-react';
+import { Trash2, CheckCircle2, UserPlus, Clock, Search, Edit2, X, Save, ShieldCheck, Mail, Lock } from 'lucide-react';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const RELATIONS = ['নিজে', 'ভাই', 'বোন', 'ছেলে', 'মেয়ে', 'বাবা', 'মা', 'বন্ধু', 'আত্মীয়'];
 
-export default function AdminDashboard({ donors, bloodRequests, onUpdate }: { donors: Donor[], bloodRequests: BloodRequest[], onUpdate: () => void }) {
-  const [activeTab, setActiveTab] = useState<'donors' | 'requests'>('requests');
+export default function AdminDashboard({ donors, bloodRequests, onUpdate, currentAdmin }: { donors: Donor[], bloodRequests: BloodRequest[], onUpdate: () => void, currentAdmin: Admin }) {
+  const [activeTab, setActiveTab] = useState<'donors' | 'requests' | 'admins'>('requests');
   const [loading, setLoading] = useState(false);
   const [donorSearch, setDonorSearch] = useState('');
+  
+  // Admin Management State
+  const [admins, setAdmins] = useState<Admin[]>([]);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [newAdminPassword, setNewAdminPassword] = useState('');
+
+  const isSuperAdmin = currentAdmin.role === 'super_admin';
+
+  useEffect(() => {
+    if (isSuperAdmin && activeTab === 'admins') {
+       const unsub = onSnapshot(collection(db, 'admins'), (snapshot) => {
+         setAdmins(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Admin)));
+       }, (error) => {
+         console.error("Admins listener error:", error);
+       });
+       return unsub;
+    }
+  }, [isSuperAdmin, activeTab]);
+
+  const handleAddAdmin = async () => {
+    if (!newAdminEmail || !newAdminPassword) {
+        alert('ইমেইল এবং পাসওয়ার্ড প্রদান করুন');
+        return;
+    }
+    setLoading(true);
+    try {
+      const adminEmail = newAdminEmail.toLowerCase().trim();
+      await setDoc(doc(db, 'admins', adminEmail), {
+        email: adminEmail,
+        password: newAdminPassword,
+        role: 'admin',
+        createdAt: serverTimestamp()
+      });
+      setNewAdminEmail('');
+      setNewAdminPassword('');
+      alert('নতুন এডমিন সফলভাবে যোগ করা হয়েছে');
+    } catch (e: any) {
+      console.error(e);
+      alert('এডমিন যোগ করতে ব্যর্থ হয়েছে: ' + (e.message || 'Unknown error'));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const handleDeleteAdmin = async (id: string) => {
+     if (confirm('এই এডমিনকে মুছে ফেলতে চান?')) {
+        try {
+          await deleteDoc(doc(db, 'admins', id));
+        } catch (e: any) {
+          alert('ডিলিট করতে ব্যর্থ: ' + (e.message || 'Permission denied'));
+        }
+     }
+  }
   
   // Editing State
   const [editingDonorId, setEditingDonorId] = useState<string | null>(null);
@@ -23,8 +76,12 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate }: { do
 
   const handleDeleteDonor = async (id: string) => {
     if (confirm('রক্তদাতাকে মুছে ফেলতে চান?')) {
-      await deleteDoc(doc(db, 'donors', id));
-      onUpdate();
+      try {
+        await deleteDoc(doc(db, 'donors', id));
+        onUpdate();
+      } catch (e: any) {
+        alert('রক্তদাতা মুছতে ব্যর্থ: ' + (e.message || 'Permission denied'));
+      }
     }
   };
 
@@ -42,20 +99,30 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate }: { do
         await updateDoc(doc(db, 'donors', editingDonorId), { ...editDonorData, locationType: locationType || null });
         setEditingDonorId(null);
         onUpdate();
+    } catch (e: any) {
+        alert('আপডেট করতে ব্যর্থ: ' + (e.message || 'Error'));
     } finally {
         setLoading(false);
     }
   };
 
   const handleUpdateStatus = async (id: string, status: 'Pending' | 'Completed') => {
-    await updateDoc(doc(db, 'requests', id), { status });
-    onUpdate();
+    try {
+      await updateDoc(doc(db, 'requests', id), { status });
+      onUpdate();
+    } catch (e: any) {
+      alert('স্ট্যাটাস আপডেট করতে ব্যর্থ: ' + (e.message || 'Error'));
+    }
   };
 
   const handleDeleteRequest = async (id: string) => {
     if (confirm('রিকোয়েস্ট মুছে ফেলতে চান?')) {
-      await deleteDoc(doc(db, 'requests', id));
-      onUpdate();
+      try {
+        await deleteDoc(doc(db, 'requests', id));
+        onUpdate();
+      } catch (e: any) {
+        alert('রিকোয়েস্ট মুছতে ব্যর্থ: ' + (e.message || 'Permission denied'));
+      }
     }
   };
 
@@ -63,9 +130,14 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate }: { do
     if (!editingRequestId) return;
     setLoading(true);
     try {
-        await updateDoc(doc(db, 'requests', editingRequestId), editRequestData);
+        await updateDoc(doc(db, 'requests', editingRequestId), {
+            ...editRequestData,
+            updatedAt: serverTimestamp()
+        });
         setEditingRequestId(null);
         onUpdate();
+    } catch (e: any) {
+        alert('আপডেট করতে ব্যর্থ: ' + (e.message || 'Error'));
     } finally {
         setLoading(false);
     }
@@ -91,23 +163,33 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate }: { do
   return (
     <div className="flex flex-col gap-6">
         {/* Navigation Tabs */}
-        <nav className="bg-white border-2 border-red-50 rounded-2xl p-1.5 flex gap-1.5 shadow-sm">
+        <nav className="bg-white border-2 border-red-50 rounded-2xl p-1.5 flex gap-1.5 shadow-sm overflow-x-auto">
             <button 
                 onClick={() => setActiveTab('requests')} 
-                className={`flex-1 py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
+                className={`flex-1 min-w-[120px] py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
                     activeTab === 'requests' ? 'bg-red-600 text-white shadow-md' : 'text-gray-500 hover:bg-red-50'
                 }`}
             >
-                <Clock size={14} /> রিকোয়েস্ট ম্যানেজ
+                <Clock size={14} /> রিকোয়েস্ট
             </button>
             <button 
                 onClick={() => setActiveTab('donors')} 
-                className={`flex-1 py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
+                className={`flex-1 min-w-[120px] py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
                     activeTab === 'donors' ? 'bg-red-600 text-white shadow-md' : 'text-gray-500 hover:bg-red-50'
                 }`}
             >
                 <UserPlus size={14} /> মেম্বার লিস্ট
             </button>
+            {isSuperAdmin && (
+                <button 
+                    onClick={() => setActiveTab('admins')} 
+                    className={`flex-1 min-w-[120px] py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
+                        activeTab === 'admins' ? 'bg-red-600 text-white shadow-md' : 'text-gray-500 hover:bg-red-50'
+                    }`}
+                >
+                    <ShieldCheck size={14} /> এডমিন সেটআপ
+                </button>
+            )}
         </nav>
 
         {activeTab === 'donors' && (
@@ -285,16 +367,25 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate }: { do
                                             </p>
                                         </div>
                                     </div>
-                                    <button 
-                                        onClick={() => {
-                                            setEditingDonorId(donor.uid);
-                                            setEditDonorData(donor);
-                                        }} 
-                                        className="p-2.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
-                                        title="এডিট করুন"
-                                    >
-                                        <Edit2 size={18} />
-                                    </button>
+                                        <div className="flex gap-1">
+                                            <button 
+                                                onClick={() => {
+                                                    setEditingDonorId(donor.uid);
+                                                    setEditDonorData(donor);
+                                                }} 
+                                                className="p-2.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
+                                                title="এডিট করুন"
+                                            >
+                                                <Edit2 size={18} />
+                                            </button>
+                                            <button 
+                                                onClick={() => handleDeleteDonor(donor.id || donor.uid)}
+                                                className="p-2.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-xl transition-all"
+                                                title="মুছে ফেলুন"
+                                            >
+                                                <Trash2 size={18} />
+                                            </button>
+                                        </div>
                                 </div>
                             )}
                         </div>
@@ -337,33 +428,96 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate }: { do
                             {editingRequestId === req.id ? (
                                 <div className="flex flex-col gap-3">
                                     <h4 className="font-bold text-red-600 text-xs uppercase px-1">রিকোয়েস্ট তথ্য এডিট করুন</h4>
-                                    <input 
-                                        value={editRequestData.patientProblem} 
-                                        onChange={e => setEditRequestData({...editRequestData, patientProblem: e.target.value})}
-                                        className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
-                                        placeholder="রোগীর সমস্যা"
-                                    />
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <select 
-                                            value={editRequestData.bloodGroup} 
-                                            onChange={e => setEditRequestData({...editRequestData, bloodGroup: e.target.value})}
-                                            className="p-2.5 border rounded-xl text-sm outline-none bg-white"
-                                        >
-                                            {BLOOD_GROUPS.map(bg => <option key={bg} value={bg}>{bg}</option>)}
-                                        </select>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div className="flex flex-col gap-1">
+                                            <label className="text-[10px] text-gray-400 ml-1 font-bold">রোগীর সমস্যা</label>
+                                            <CustomSelect 
+                                                label="সমস্যা নির্বাচন করুন"
+                                                value={editRequestData.patientProblem || ''}
+                                                options={PATIENT_PROBLEMS}
+                                                onChange={val => setEditRequestData({...editRequestData, patientProblem: val})}
+                                                placeholder="রোগীর সমস্যা"
+                                            />
+                                        </div>
+                                        <div className="flex flex-col gap-1">
+                                            <label className="text-[10px] text-gray-400 ml-1 font-bold">রক্তের গ্রুপ</label>
+                                            <CustomSelect 
+                                                label="রক্তের গ্রুপ"
+                                                value={editRequestData.bloodGroup || ''}
+                                                options={BLOOD_GROUPS}
+                                                onChange={val => setEditRequestData({...editRequestData, bloodGroup: val})}
+                                                placeholder="রক্তের গ্রুপ"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {/* Patient Address Edit */}
+                                    <div className="bg-gray-50 p-3 rounded-2xl border border-gray-100 flex flex-col gap-2">
+                                        <p className="text-[10px] font-black text-gray-400 uppercase px-1">রোগীর ঠিকানা</p>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <CustomSelect 
+                                                label="বিভাগ"
+                                                value={editRequestData.patientDivision || ''}
+                                                options={Object.keys(LOCATIONS)}
+                                                onChange={val => setEditRequestData({...editRequestData, patientDivision: val, patientDistrict: '', patientUpazila: '', patientUnion: '', patientArea: ''})}
+                                                placeholder="বিভাগ"
+                                            />
+                                            <CustomSelect 
+                                                label="জেলা"
+                                                value={editRequestData.patientDistrict || ''}
+                                                options={editRequestData.patientDivision ? LOCATIONS[editRequestData.patientDivision as keyof typeof LOCATIONS] : []}
+                                                onChange={val => setEditRequestData({...editRequestData, patientDistrict: val, patientUpazila: '', patientUnion: '', patientArea: ''})}
+                                                placeholder="জেলা"
+                                            />
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <CustomSelect 
+                                                label="উপজেলা"
+                                                value={editRequestData.patientUpazila || ''}
+                                                options={editRequestData.patientDistrict ? UPAZILAS[editRequestData.patientDistrict] || [] : []}
+                                                onChange={val => setEditRequestData({...editRequestData, patientUpazila: val, patientUnion: '', patientArea: ''})}
+                                                placeholder="উপজেলা"
+                                            />
+                                            <CustomSelect 
+                                                label="ইউনিয়ন"
+                                                value={editRequestData.patientUnion || ''}
+                                                options={editRequestData.patientUpazila ? UNIONS[editRequestData.patientUpazila] || [] : []}
+                                                onChange={val => setEditRequestData({...editRequestData, patientUnion: val, patientArea: ''})}
+                                                placeholder="ইউনিয়ন"
+                                            />
+                                        </div>
+                                        {editRequestData.patientUnion && MUKTAGACHA_DATA[editRequestData.patientUnion as keyof typeof MUKTAGACHA_DATA] ? (
+                                            <CustomSelect 
+                                                label="এলাকা"
+                                                value={editRequestData.patientArea || ''}
+                                                options={MUKTAGACHA_DATA[editRequestData.patientUnion as keyof typeof MUKTAGACHA_DATA]}
+                                                onChange={val => setEditRequestData({...editRequestData, patientArea: val})}
+                                                placeholder="এলাকা"
+                                            />
+                                        ) : (
+                                            <input 
+                                                value={editRequestData.patientArea || ''} 
+                                                onChange={e => setEditRequestData({...editRequestData, patientArea: e.target.value})}
+                                                className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                                placeholder="এলাকার নাম"
+                                            />
+                                        )}
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <input 
                                             value={editRequestData.contactPhone} 
                                             onChange={e => setEditRequestData({...editRequestData, contactPhone: e.target.value})}
-                                            className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                            className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500 font-bold"
                                             placeholder="ফোন"
                                         />
+                                        <input 
+                                            value={editRequestData.hospital} 
+                                            onChange={e => setEditRequestData({...editRequestData, hospital: e.target.value})}
+                                            className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                            placeholder="হাসপাতাল/ঠিকানা"
+                                        />
                                     </div>
-                                    <input 
-                                        value={editRequestData.hospital} 
-                                        onChange={e => setEditRequestData({...editRequestData, hospital: e.target.value})}
-                                        className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
-                                        placeholder="হাসপাতাল/ঠিকানা"
-                                    />
                                     <div className="flex gap-2 mt-1">
                                         <button 
                                             onClick={handleUpdateRequest}
@@ -388,6 +542,13 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate }: { do
                                                 <h4 className="font-black text-gray-900">{req.patientProblem}</h4>
                                                 <span className="bg-red-100 text-red-700 px-2 py-0.5 rounded-lg text-[10px] font-black">{req.bloodGroup}</span>
                                             </div>
+                                            {req.patientArea || req.patientUnion || req.patientUpazila || req.patientDistrict || req.patientDivision ? (
+                                                <p className="text-[10px] text-gray-400 font-bold truncate max-w-[180px]">
+                                                    ঠিকানা: {[req.patientArea, req.patientUnion, req.patientUpazila, req.patientDistrict].filter(Boolean).join(', ')}
+                                                </p>
+                                            ) : req.patientAddress && (
+                                                <p className="text-[10px] text-gray-400 font-bold">ঠিকানা: {req.patientAddress}</p>
+                                            )}
                                             <p className="text-[11px] text-gray-500 font-medium">হাসপাতাল: {req.hospital}</p>
                                         </div>
                                         <div className="flex gap-1">
@@ -396,13 +557,13 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate }: { do
                                                     setEditingRequestId(req.id!);
                                                     setEditRequestData(req);
                                                 }} 
-                                                className="p-2 text-gray-400 hover:text-red-500 transition-colors"
+                                                className="p-2.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"
                                             >
                                                 <Edit2 size={16} />
                                             </button>
                                             <button 
                                                 onClick={() => handleDeleteRequest(req.id!)} 
-                                                className="p-2 text-gray-300 hover:text-red-500 transition-colors"
+                                                className="p-2.5 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-xl transition-all"
                                             >
                                                 <Trash2 size={16} />
                                             </button>
@@ -437,6 +598,77 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate }: { do
                     {bloodRequests.length === 0 && (
                         <div className="text-center py-10 text-gray-400 italic text-sm">কোনো রিকোয়েস্ট নেই</div>
                     )}
+                </div>
+            </div>
+        )}
+
+        {activeTab === 'admins' && isSuperAdmin && (
+            <div className="flex flex-col gap-6">
+                <div className="bg-white p-6 rounded-3xl border border-red-100 shadow-sm flex flex-col gap-4">
+                    <div className="flex items-center gap-3 mb-2">
+                        <div className="bg-red-50 p-2 rounded-xl">
+                            <ShieldCheck className="text-red-600" size={20} />
+                        </div>
+                        <h3 className="text-lg font-black text-gray-800">নতুন এডমিন যোগ করুন</h3>
+                    </div>
+                    
+                    <div className="space-y-3">
+                        <div className="relative">
+                            <input 
+                                type="email"
+                                placeholder="এডমিন ইমেইল"
+                                value={newAdminEmail}
+                                onChange={(e) => setNewAdminEmail(e.target.value)}
+                                className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-red-100"
+                            />
+                            <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                        </div>
+                        <div className="relative">
+                            <input 
+                                type="text"
+                                placeholder="পাসওয়ার্ড সেট করুন"
+                                value={newAdminPassword}
+                                onChange={(e) => setNewAdminPassword(e.target.value)}
+                                className="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-100 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-red-100"
+                            />
+                            <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                        </div>
+                        <button 
+                            onClick={handleAddAdmin}
+                            disabled={loading}
+                            className="w-full bg-red-600 hover:bg-red-700 text-white font-black py-4 rounded-2xl shadow-lg shadow-red-100 active:scale-95 transition-all text-sm mt-2"
+                        >
+                            {loading ? 'প্রসেসিং...' : 'এডমিন হিসেবে সেভ করুন'}
+                        </button>
+                    </div>
+                </div>
+
+                <div className="flex flex-col gap-3">
+                    <h3 className="text-sm font-black text-gray-400 uppercase tracking-widest px-1">এডমিন তালিকা</h3>
+                    <div className="space-y-3">
+                        {admins.map(admin => (
+                            <div key={admin.id} className="bg-white p-4 rounded-3xl border border-gray-100 shadow-sm flex items-center justify-between group">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center text-red-600">
+                                        <Mail size={18} />
+                                    </div>
+                                    <div>
+                                        <p className="font-bold text-gray-900 text-sm">{admin.email}</p>
+                                        <p className="text-[10px] text-gray-400 font-bold uppercase">পাসওয়ার্ড: {admin.password}</p>
+                                    </div>
+                                </div>
+                                <button 
+                                    onClick={() => handleDeleteAdmin(admin.id!)}
+                                    className="p-2 text-gray-300 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
+                                >
+                                    <Trash2 size={18} />
+                                </button>
+                            </div>
+                        ))}
+                        {admins.length === 0 && (
+                            <div className="text-center py-8 text-gray-400 italic text-sm">কোনো সাব-এডমিন যোগ করা হয়নি</div>
+                        )}
+                    </div>
                 </div>
             </div>
         )}

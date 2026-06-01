@@ -4,7 +4,7 @@ import { doc, deleteDoc, updateDoc, collection, addDoc, onSnapshot, serverTimest
 import { db } from '@/src/lib/firebase';
 import { PATIENT_PROBLEMS, MUKTAGACHA_DATA, LOCATIONS, UPAZILAS, UNIONS } from '@/src/constants';
 import CustomSelect from '@/src/components/ui/CustomSelect';
-import { Trash2, CheckCircle2, UserPlus, Clock, Search, Edit2, X, Save, ShieldCheck, Mail, Lock } from 'lucide-react';
+import { Trash2, CheckCircle2, UserPlus, Clock, Search, Edit2, X, Save, ShieldCheck, Mail, Lock, Download } from 'lucide-react';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const RELATIONS = ['নিজে', 'ভাই', 'বোন', 'ছেলে', 'মেয়ে', 'বাবা', 'মা', 'বন্ধু', 'আত্মীয়'];
@@ -160,6 +160,46 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
            upazila.includes(s);
   });
 
+  const handleExportDonorsCSV = () => {
+    const headers = ['Name', 'Phone', 'Email', 'Blood Group', 'Division', 'District', 'Upazila', 'Union', 'Area', 'Last Donation Date', 'Facebook URL'];
+    
+    const csvContent = [
+      headers.join(','),
+      ...filteredDonors.map(donor => [
+        `"${donor.name || ''}"`,
+        `"${donor.phone || ''}"`,
+        `"${donor.email || ''}"`,
+        `"${donor.bloodGroup || ''}"`,
+        `"${donor.division || ''}"`,
+        `"${donor.district || ''}"`,
+        `"${donor.upazila || ''}"`,
+        `"${donor.union || ''}"`,
+        `"${donor.area || ''}"`,
+        `"${donor.lastDonationDate || ''}"`,
+        `"${donor.facebookURL || ''}"`
+      ].join(','))
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.href = url;
+    link.setAttribute('download', 'donors_export.csv');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleExportDonorsJSON = () => {
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(filteredDonors, null, 2));
+    const link = document.createElement('a');
+    link.href = dataStr;
+    link.setAttribute('download', 'donors_export.json');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   return (
     <div className="flex flex-col gap-6">
         {/* Navigation Tabs */}
@@ -195,7 +235,13 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
         {activeTab === 'donors' && (
             <div className="flex flex-col gap-5">
                 <div className="flex flex-col gap-3">
-                    <h2 className="text-xl font-black text-gray-800 px-1">রক্তদাতা ম্যানেজমেন্ট</h2>
+                    <div className="flex justify-between items-center px-1">
+                        <h2 className="text-xl font-black text-gray-800">রক্তদাতা ম্যানেজমেন্ট</h2>
+                        <div className="flex gap-2">
+                             <button onClick={handleExportDonorsJSON} className="text-[10px] bg-red-50 hover:bg-red-100 text-red-600 border border-red-100 py-1.5 px-3 rounded-xl font-black flex items-center gap-1 transition-all"><Download size={12}/> JSON</button>
+                             <button onClick={handleExportDonorsCSV} className="text-[10px] bg-red-50 hover:bg-red-100 text-red-600 border border-red-100 py-1.5 px-3 rounded-xl font-black flex items-center gap-1 transition-all"><Download size={12}/> CSV</button>
+                        </div>
+                    </div>
                     <div className="relative">
                         <input 
                             type="text"

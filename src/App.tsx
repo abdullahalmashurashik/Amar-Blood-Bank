@@ -7,7 +7,7 @@ import { useState, useEffect } from 'react';
 import React from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { collection, getDocs, doc, setDoc, getDoc, getDocFromServer, onSnapshot, updateDoc, deleteDoc, increment, serverTimestamp, query, where } from 'firebase/firestore'; 
-import { Pencil, Droplet, X, Phone, MapPin, Mail, Facebook, History, Trash2, Users, Eye, LogOut, Menu, ShieldCheck } from 'lucide-react';
+import { Pencil, Droplet, X, Phone, MapPin, Mail, Facebook, History, Trash2, Users, Eye, LogOut, Menu, ShieldCheck, Home, Plus, PlusCircle, User, MessageSquare } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import CustomSelect from '@/src/components/ui/CustomSelect';
 import { auth, db, provider } from '@/src/lib/firebase';
@@ -15,8 +15,10 @@ import { Donor, BloodRequest, Admin } from '@/src/types';
 import { MUKTAGACHA_DATA, LOCATIONS, UPAZILAS, UNIONS } from '@/src/constants';
 import AdminDashboard from '@/src/components/AdminDashboard';
 import RequestForm from '@/src/components/RequestForm';
-
 import DonorForm from '@/src/components/DonorForm';
+import BottomNav from '@/src/components/BottomNav';
+import HomeView from '@/src/components/HomeView';
+import SideMenu from '@/src/components/SideMenu';
 
 // --- Firebase Error Handling ---
 enum OperationType {
@@ -413,7 +415,7 @@ const LoginView: React.FC = () => {
 
 export default function App() {
   const [user, setUser] = useState(auth.currentUser);
-  const [view, setView] = useState<'list' | 'requests' | 'profile'>('list');
+  const [view, setView] = useState<'home' | 'list' | 'requests' | 'profile' | 'admin'>('home');
   const [donors, setDonors] = useState<Donor[]>([]);
   const [bloodRequests, setBloodRequests] = useState<BloodRequest[]>([]);
   const [myProfile, setMyProfile] = useState<Donor | null>(null);
@@ -423,6 +425,8 @@ export default function App() {
   const [showRequestForm, setShowRequestForm] = useState(false);
   const [editingRequest, setEditingRequest] = useState<BloodRequest | null>(null);
   const [showAddDonorForm, setShowAddDonorForm] = useState(false);
+  const [showAddOtherDonorForm, setShowAddOtherDonorForm] = useState(false);
+  const [showAddChoice, setShowAddChoice] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [visitorCount, setVisitorCount] = useState(0);
   const [showAdminPasswordPrompt, setShowAdminPasswordPrompt] = useState(false);
@@ -704,127 +708,6 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Side Menu Drawer */}
-      <AnimatePresence>
-        {isMenuOpen && (
-          <>
-            {/* Backdrop */}
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsMenuOpen(false)}
-              className="fixed inset-0 bg-black/40 z-[60] backdrop-blur-[2px]"
-            />
-            {/* Menu Content */}
-            <motion.div 
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-              className="fixed inset-y-0 left-0 w-72 bg-white z-[70] shadow-2xl flex flex-col"
-            >
-              <div className="p-6 border-b border-gray-100 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="bg-red-50 p-2 rounded-xl">
-                    <Droplet className="text-red-600 fill-red-600" size={20} />
-                  </div>
-                  <h2 className="font-black text-gray-900">মেনু</h2>
-                </div>
-                <button onClick={() => setIsMenuOpen(false)} className="p-2 text-gray-400 hover:text-red-600 transition-colors">
-                  <X size={20} />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-4 space-y-6">
-                {/* Additional Links or Info could go here */}
-                <nav className="space-y-1">
-                   <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2 mb-2">নেভিগেশন</p>
-                   <button onClick={() => { setView('profile'); setIsMenuOpen(false); }} className={`w-full flex items-center gap-3 p-3 rounded-xl font-bold transition-all ${view === 'profile' ? 'bg-red-50 text-red-600' : 'text-gray-600 hover:bg-gray-50'}`}>
-                     <Users size={18} /> আমার প্রোফাইল
-                   </button>
-                   <button onClick={() => { setView('list'); setIsMenuOpen(false); }} className={`w-full flex items-center gap-3 p-3 rounded-xl font-bold transition-all ${view === 'list' ? 'bg-red-50 text-red-600' : 'text-gray-600 hover:bg-gray-50'}`}>
-                     <Droplet size={18} /> রক্তদাতার তালিকা
-                   </button>
-                   <button onClick={() => { setView('requests'); setIsMenuOpen(false); }} className={`w-full flex items-center gap-3 p-3 rounded-xl font-bold transition-all ${view === 'requests' ? 'bg-red-50 text-red-600' : 'text-gray-600 hover:bg-gray-50'}`}>
-                     <History size={18} /> রক্ত রিকোয়েস্ট
-                   </button>
-                   
-                   <div className="h-px bg-gray-50 my-4" />
-                   
-                   <button 
-                     onClick={() => {
-                        if (isAdminAuth) {
-                            setView('admin');
-                            setIsMenuOpen(false);
-                        } else {
-                            setShowAdminPasswordPrompt(true);
-                            setIsMenuOpen(false);
-                        }
-                     }} 
-                     className="w-full flex items-center gap-3 p-3 text-gray-800 font-bold hover:bg-gray-50 rounded-xl transition-all"
-                   >
-                     <Pencil size={18} /> অ্যাডমিন প্যানেল
-                   </button>
-                </nav>
-
-                {/* Stats Section */}
-                <div className="space-y-3">
-                  <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest px-2">অ্যাপ পরিসংখ্যান</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="bg-red-50/50 p-3 rounded-2xl border border-red-50 flex flex-col items-center text-center gap-2">
-                      <div className="w-8 h-8 bg-white rounded-lg shadow-sm flex items-center justify-center text-red-600">
-                        <Users size={16} />
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-bold text-gray-500 leading-tight">মোট ইউজার</p>
-                        <p className="text-lg font-black text-gray-900">{donors.length}</p>
-                      </div>
-                    </div>
-                    <div className="bg-emerald-50/50 p-3 rounded-2xl border border-emerald-50 flex flex-col items-center text-center gap-2">
-                      <div className="w-8 h-8 bg-white rounded-lg shadow-sm flex items-center justify-center text-emerald-600">
-                        <Eye size={16} />
-                      </div>
-                      <div>
-                        <p className="text-[10px] font-bold text-gray-500 leading-tight">মোট ভিজিটর</p>
-                        <p className="text-lg font-black text-gray-900">{visitorCount}</p>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="px-2">
-                    <p className="text-[9px] text-gray-400 font-medium leading-relaxed italic">
-                      * মোট ভিজিটর (সকল ইউজার এবং ভিজিটর মিলে কতবার ওয়েবসাইটটি ভিজিট করল তার সংখ্যা)
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-4 border-t border-gray-100">
-                <button 
-                  onClick={() => signOut(auth)}
-                  className="w-full flex items-center justify-center gap-2 p-3 text-red-600 font-bold hover:bg-red-50 rounded-xl transition-all"
-                >
-                  <LogOut size={18} /> লগ আউট
-                </button>
-                <div className="mt-4 flex flex-col items-center">
-                  <p className="text-[10px] font-bold text-gray-400">
-                    সহযোগিতায়: {' '}
-                    <a 
-                      href="https://www.facebook.com/abdullah.al.mashur.bd" 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="text-red-500 hover:text-red-600 transition-colors"
-                    >
-                      Abdullah Al Mashur (Ashik)
-                    </a>
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          </>
-        )}
-      </AnimatePresence>
-
       {!user ? (
         <LoginView />
       ) : view === 'admin' ? (
@@ -855,14 +738,14 @@ export default function App() {
 
             <div className="max-w-md mx-auto px-4 py-2.5 flex items-center justify-between gap-3">
               {/* Left: Menu */}
-              <div className="flex items-center gap-1.5 cursor-pointer shrink-0" onClick={() => setIsMenuOpen(true)}>
+              <div className="flex items-center gap-1.5 cursor-pointer shrink-0" onClick={() => setView('home')}>
                 <div className="bg-red-50 p-1.5 rounded-lg hover:bg-red-100 transition-colors">
                   <Droplet className="text-red-600" size={18} />
                 </div>
                 <h1 className="text-xs font-black text-red-600 whitespace-nowrap uppercase tracking-wider">আমার ব্লাড ব্যাংক</h1>
               </div>
 
-              {/* Middle: Optional Search/Filter */}
+              {/* Middle: Optional Search/Filter (Visible only in List view) */}
               {user && view === 'list' && (
                 <div className="flex-1 flex gap-1.5 items-center min-w-0 max-w-[150px]">
                   <div className="relative flex-1 min-w-[50px]">
@@ -886,12 +769,25 @@ export default function App() {
                 </div>
               )}
               
-              {! (user && view === 'list') && <div className="flex-1" />}
+              {user && view === 'requests' && (
+                 <div className="flex-1 flex justify-center">
+                    <span className="text-[10px] font-black text-red-600 bg-red-50 px-3 py-1.5 rounded-full uppercase tracking-widest">রক্তের রিকোয়েস্ট</span>
+                 </div>
+              )}
 
-              {/* Right: Profile/Login */}
+              {user && view === 'profile' && (
+                 <div className="flex-1 flex justify-center">
+                    <span className="text-[10px] font-black text-red-600 bg-red-50 px-3 py-1.5 rounded-full uppercase tracking-widest">প্রোফাইল</span>
+                 </div>
+              )}
+
+              {user && view === 'home' && <div className="flex-1" />}
+              {!user && <div className="flex-1" />}
+
+              {/* Right: Profile Toggle */}
               <div className="flex items-center shrink-0">
                  {user ? (
-                   <div className="cursor-pointer transform active:scale-90 transition-transform" onClick={() => setView('profile')}>
+                   <div className="cursor-pointer transform active:scale-90 transition-transform" onClick={() => setView(view === 'profile' ? 'home' : 'profile')}>
                      <img src={myProfile?.photoURL || user?.photoURL || ''} className="w-9 h-9 rounded-full border-2 border-red-100 object-cover shadow-sm bg-white" />
                    </div>
                  ) : (
@@ -900,16 +796,26 @@ export default function App() {
               </div>
             </div>
           </header>
-          {user && view !== 'profile' && (
-            <nav className="bg-white border-b border-gray-100">
-              <div className="max-w-md mx-auto flex p-1.5 gap-1.5">
-                <button onClick={() => { setView('list'); setSelectedDonorUid(null); }} className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all ${view === 'list' ? 'bg-red-600 text-white shadow-md' : 'text-gray-500 hover:bg-gray-50'}`}>রক্তদাতা লিস্ট</button>
-                <button onClick={() => setView('requests')} className={`flex-1 py-2.5 text-xs font-bold rounded-xl transition-all ${view === 'requests' ? 'bg-red-600 text-white shadow-md' : 'text-gray-500 hover:bg-gray-50'}`}>রক্ত রিকোয়েস্ট</button>
-              </div>
-            </nav>
-          )}
 
           <main className="w-full max-w-md mx-auto px-4 sm:px-6 pb-24 box-border">
+            {view === 'home' && (
+              <HomeView 
+                donorCount={donors.length}
+                requestCount={bloodRequests.length}
+                visitorCount={visitorCount}
+                onViewList={() => setView('list')}
+                onViewRequests={() => setView('requests')}
+                onAddDonor={() => {
+                   setView('profile');
+                   setShowAddDonorForm(true);
+                }}
+                onAddRequest={() => {
+                  setEditingRequest(null);
+                  setShowRequestForm(true);
+                  setView('requests');
+                }}
+              />
+            )}
             {view === 'profile' && user ? <ProfileView user={user} profile={myProfile} onUpdate={setMyProfile} onViewChange={setView} donors={donors} bloodRequests={bloodRequests} refreshData={refreshData} onOpenAdmin={() => setView('admin')} onEditRequest={handleEditRequest} onDeleteRequest={handleDeleteRequest} /> : 
             !isProfileComplete ? (
               <div className="flex flex-col items-center justify-center pt-20 text-center space-y-6">
@@ -1126,6 +1032,141 @@ export default function App() {
             </div>
             }
           </main>
+
+          {/* User Specific Modals */}
+          <AnimatePresence>
+            {showAddOtherDonorForm && (
+              <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
+                <motion.div 
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setShowAddOtherDonorForm(false)}
+                  className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+                />
+                <motion.div 
+                  initial={{ scale: 0.9, opacity: 0 }}
+                  animate={{ scale: 1, opacity: 1 }}
+                  exit={{ scale: 0.9, opacity: 0 }}
+                  className="relative w-full max-w-lg z-10"
+                >
+                  <DonorForm 
+                    onCreated={() => { setShowAddOtherDonorForm(false); refreshData(); }} 
+                    onCancel={() => setShowAddOtherDonorForm(false)} 
+                  />
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
+
+          {/* Bottom Navigation */}
+          <BottomNav 
+            activeView={view as any} 
+            onViewChange={setView} 
+            onAddClick={() => setShowAddChoice(true)} 
+            onMenuClick={() => setIsMenuOpen(true)}
+          />
+
+          {/* Side Menu */}
+          <SideMenu 
+            isOpen={isMenuOpen}
+            onClose={() => setIsMenuOpen(false)}
+            onLogout={() => signOut(auth)}
+            onAdminPanel={() => {
+                if (isAdminAuth) {
+                    setView('admin');
+                } else {
+                    setShowAdminPasswordPrompt(true);
+                }
+            }}
+            onProfile={() => setView('profile')}
+            userEmail={user?.email}
+            userName={myProfile?.name || user?.displayName}
+            userPhoto={myProfile?.photoURL || user?.photoURL}
+          />
+
+          {/* Add Choice Modal */}
+          <AnimatePresence>
+            {showAddChoice && (
+              <div className="fixed inset-0 z-[100] flex items-end justify-center p-6">
+                <motion.div 
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setShowAddChoice(false)}
+                  className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"
+                />
+                <motion.div 
+                  initial={{ y: '100%' }}
+                  animate={{ y: 0 }}
+                  exit={{ y: '100%' }}
+                  transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+                  className="relative w-full max-w-md bg-white rounded-t-[40px] shadow-2xl p-8 flex flex-col gap-4 overflow-hidden"
+                >
+                  <div className="w-12 h-1.5 bg-gray-100 rounded-full mx-auto mb-2" />
+                  <h3 className="text-lg font-black text-gray-900 text-center mb-2">আপনি কি করতে চান?</h3>
+                  
+                  <button 
+                    onClick={() => {
+                        setShowAddChoice(false);
+                        setView('profile');
+                        setShowAddDonorForm(true);
+                    }}
+                    className="w-full bg-red-50 hover:bg-red-100 p-5 rounded-3xl flex items-center gap-4 transition-all"
+                  >
+                    <div className="bg-white p-3 rounded-2xl shadow-sm text-red-600">
+                      <User size={24} />
+                    </div>
+                    <div className="text-left">
+                      <p className="font-black text-red-600">রক্তদাতা হিসেবে নিবন্ধন</p>
+                      <p className="text-xs text-red-400 font-bold">নিজেও রক্তদাতা হোন ও জীবন বাঁচান</p>
+                    </div>
+                  </button>
+
+                  <button 
+                    onClick={() => {
+                        setShowAddChoice(false);
+                        setShowAddOtherDonorForm(true);
+                    }}
+                    className="w-full bg-blue-50 hover:bg-blue-100 p-5 rounded-3xl flex items-center gap-4 transition-all"
+                  >
+                    <div className="bg-white p-3 rounded-2xl shadow-sm text-blue-600">
+                      <PlusCircle size={24} />
+                    </div>
+                    <div className="text-left">
+                      <p className="font-black text-blue-600">অন্য রক্তদাতা যুক্ত করুন</p>
+                      <p className="text-xs text-blue-400 font-bold">অন্যান্যদের তথ্য ইনপুট দেওয়ার জন্য</p>
+                    </div>
+                  </button>
+
+                  <button 
+                    onClick={() => {
+                        setShowAddChoice(false);
+                        setEditingRequest(null);
+                        setShowRequestForm(true);
+                        setView('requests');
+                    }}
+                    className="w-full bg-emerald-50 hover:bg-emerald-100 p-5 rounded-3xl flex items-center gap-4 transition-all"
+                  >
+                    <div className="bg-white p-3 rounded-2xl shadow-sm text-emerald-600">
+                      <Droplet size={24} />
+                    </div>
+                    <div className="text-left">
+                      <p className="font-black text-emerald-600">রক্তের রিকোয়েস্ট তৈরি করুন</p>
+                      <p className="text-xs text-emerald-400 font-bold">জরুরি রক্তের প্রয়োজনে পোস্ট করুন</p>
+                    </div>
+                  </button>
+
+                  <button 
+                    onClick={() => setShowAddChoice(false)}
+                    className="w-full py-4 text-gray-400 font-bold text-sm"
+                  >
+                    বন্ধ করুন
+                  </button>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
         </>
       )}
 

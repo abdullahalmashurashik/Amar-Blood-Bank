@@ -1,16 +1,20 @@
 import React, { useState } from 'react';
 import { addDoc, collection, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { db, auth } from '@/src/lib/firebase';
+import { db, auth, OperationType, handleFirestoreError } from '@/src/lib/firebase';
 import { PATIENT_PROBLEMS, LOCATIONS, UPAZILAS, UNIONS, MUKTAGACHA_DATA } from '@/src/constants';
 import CustomSelect from '@/src/components/ui/CustomSelect';
 import { BloodRequest } from '../types';
+import { MapPin, Navigation } from 'lucide-react';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const RELATIONS = ['নিজে', 'ভাই', 'বোন', 'ছেলে', 'মেয়ে', 'বাবা', 'মা', 'বন্ধু', 'আত্মীয়'];
 
 const RequestForm: React.FC<{ onCreated: () => void, editData?: BloodRequest }> = ({ onCreated, editData }) => {
   const [loading, setLoading] = useState(false);
+  const [isLocating, setIsLocating] = useState(false);
+  const [location, setLocation] = useState<{ lat: number, lng: number } | null>(editData?.location || null);
   const [formData, setFormData] = useState({
+    isUrgent: editData?.isUrgent || false,
     patientName: editData?.patientName || '',
     contactName: editData?.contactName || '',
     problem: editData?.patientProblem || '',
@@ -31,6 +35,26 @@ const RequestForm: React.FC<{ onCreated: () => void, editData?: BloodRequest }> 
     refPhone: editData?.referencePhone || ''
   });
 
+  const handleGetLocation = () => {
+    if (!navigator.geolocation) {
+        alert("আপনার ব্রাউজারে লোকেশন সুবিধা নেই।");
+        return;
+    }
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+        (pos) => {
+            setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+            setIsLocating(false);
+        },
+        (err) => {
+            console.error(err);
+            alert("লোকেশন পাওয়া যায়নি। দয়া করে জিপিএস চালু করুন।");
+            setIsLocating(false);
+        },
+        { enableHighAccuracy: true }
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.problem || !formData.bloodGroup || !formData.relation || !formData.contactName) {
@@ -40,6 +64,7 @@ const RequestForm: React.FC<{ onCreated: () => void, editData?: BloodRequest }> 
     setLoading(true);
     
     const data: Partial<BloodRequest> = {
+        isUrgent: formData.isUrgent,
         patientName: formData.patientName,
         patientProblem: formData.problem,
         patientDivision: formData.patientDivision,
@@ -55,6 +80,7 @@ const RequestForm: React.FC<{ onCreated: () => void, editData?: BloodRequest }> 
         contactName: formData.contactName,
         contactPhone: formData.phone,
         contactRelation: formData.relation,
+        location: location || undefined,
         status: editData ? editData.status : 'Pending',
         referenceName: formData.refName,
         referenceFbId: formData.refFbId,
@@ -64,24 +90,72 @@ const RequestForm: React.FC<{ onCreated: () => void, editData?: BloodRequest }> 
         createdAt: editData?.createdAt || serverTimestamp()
     };
     
+    const requestPath = 'requests';
     try {
         if (editData && editData.id) {
-            await updateDoc(doc(db, 'requests', editData.id), data);
+            await updateDoc(doc(db, requestPath, editData.id), data);
         } else {
-            await addDoc(collection(db, 'requests'), data);
+            await addDoc(collection(db, requestPath), data);
+            
+            // Trigger automatic area-targeted FCM push notifications
+            try {
+                const fcmRes = await fetch('/api/notifications/send-request-alert', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        upazila: data.patientUpazila,
+                        bloodGroup: data.bloodGroup,
+                        patientName: data.patientName,
+                        patientProblem: data.patientProblem,
+                        hospital: data.hospital
+                    })
+                });
+                const resData = await fcmRes.json();
+                console.log("FCM alert dispatch result:", resData);
+                if (resData.success && resData.notifiedCount > 0) {
+                    alert(`নতুন রক্তের রিকোয়েস্ট তৈরি হয়েছে! আপনার এলাকার (${data.patientUpazila}) ${resData.notifiedCount} জন রক্তদাতাকে পুশ নোটিফিকেশন পাঠানো হয়েছে।`);
+                }
+            } catch (alertErr) {
+                console.warn("FCM alert dispatch failed:", alertErr);
+            }
         }
         setLoading(false);
         onCreated();
     } catch (error) {
-        console.error("Error saving request:", error);
-        alert('ত্রুটি হয়েছে, আবার চেষ্টা করুন');
-        setLoading(false);
+        handleFirestoreError(error, editData ? OperationType.UPDATE : OperationType.CREATE, requestPath);
     }
   }
 
   return (
     <form onSubmit={handleSubmit} className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100 flex flex-col gap-4">
         <h3 className="font-bold text-lg text-gray-800 px-1">{editData ? 'রিকোয়েস্ট এডিট করুন' : 'নতুন রক্ত রিকোয়েস্ট'}</h3>
+        
+        <div className="flex items-center justify-between px-1">
+            <div className="flex items-center gap-2">
+                <input 
+                    type="checkbox" 
+                    id="urgent-toggle"
+                    checked={formData.isUrgent}
+                    onChange={e => setFormData({...formData, isUrgent: e.target.checked})}
+                    className="w-5 h-5 accent-red-600 rounded"
+                />
+                <label htmlFor="urgent-toggle" className="text-sm font-bold text-gray-700 cursor-pointer">জরুরি রিকোয়েস্ট (Urgent)</label>
+            </div>
+
+            <button 
+                type="button"
+                onClick={handleGetLocation}
+                disabled={isLocating}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-black transition-all ${location ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-600 active:scale-95'}`}
+            >
+                {isLocating ? (
+                    <div className="w-3 h-3 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
+                ) : (
+                    <Navigation size={12} className={location ? "fill-green-600" : ""} />
+                )}
+                {location ? 'লোকেশন সেট করা হয়েছে' : 'বর্তমান লোকেশন সেট করুন'}
+            </button>
+        </div>
         
         <div className="flex flex-col gap-4">
             {/* Group 1: Patient Name & Problem */}

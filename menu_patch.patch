@@ -1,0 +1,100 @@
+--- src/components/AdminDashboard.tsx
++++ src/components/AdminDashboard.tsx
+@@ -310,31 +310,48 @@
+   return (
+     <div className="flex flex-col gap-6">
+-        {/* Navigation Tabs */}
+-        <nav className="bg-white border-2 border-red-50 rounded-2xl p-1.5 flex gap-1.5 shadow-sm overflow-x-auto">
+-            <button 
+-                onClick={() => setActiveTab('requests')} 
+-                className={`flex-1 min-w-[120px] py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
+-                    activeTab === 'requests' ? 'bg-red-600 text-white shadow-md' : 'text-gray-500 hover:bg-red-50'
+-                }`}
+-            >
+-                <Clock size={14} /> রিকোয়েস্ট
+-            </button>
+-            <button 
+-                onClick={() => setActiveTab('donors')} 
+-                className={`flex-1 min-w-[120px] py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
+-                    activeTab === 'donors' ? 'bg-red-600 text-white shadow-md' : 'text-gray-500 hover:bg-red-50'
+-                }`}
+-            >
+-                <UserPlus size={14} /> মেম্বার লিস্ট
+-            </button>
+-            <button 
+-                onClick={() => setActiveTab('verifications' as any)} 
+-                className={`flex-1 min-w-[120px] py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
+-                    activeTab === ('verifications' as any) ? 'bg-red-600 text-white shadow-md' : 'text-gray-500 hover:bg-red-50'
+-                }`}
+-            >
+-                <ShieldCheck size={14} /> ভেরিফিকেশন ({donors.filter(d => d.verificationStatus === 'pending').length})
+-            </button>
+-            {isSuperAdmin && (
+-                <button 
+-                    onClick={() => setActiveTab('admins')} 
+-                    className={`flex-1 min-w-[120px] py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
+-                        activeTab === 'admins' ? 'bg-red-600 text-white shadow-md' : 'text-gray-500 hover:bg-red-50'
+-                    }`}
+-                >
+-                    <ShieldCheck size={14} /> এডমিন সেটআপ
+-                </button>
+-            )}
+-        </nav>
++        {/* Admin Header with Dropdown Menu */}
++        <div className="relative">
++          <div className="flex items-center justify-between bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
++            <div className="flex items-center gap-3">
++              <button onClick={onBack} className="p-2.5 bg-gray-50 border border-gray-100 rounded-xl text-gray-400 hover:text-red-500 transition-all"><ArrowLeft size={18} /></button>
++              <h2 className="text-xl font-black text-gray-800">এডমিন প্যানেল</h2>
++            </div>
++            
++            <button 
++              onClick={() => setIsMenuOpen(!isMenuOpen)}
++              className="p-2 bg-gray-50 border border-gray-100 rounded-xl text-gray-600 hover:text-red-500 transition-all focus:outline-none"
++            >
++              <Menu size={20} />
++            </button>
++          </div>
++
++          {/* Dropdown Menu */}
++          {isMenuOpen && (
++            <>
++              <div className="fixed inset-0 z-40" onClick={() => setIsMenuOpen(false)} />
++              <div className="absolute right-0 top-[72px] mt-2 w-56 bg-white rounded-2xl shadow-xl border border-gray-100 z-50 overflow-hidden flex flex-col py-2">
++                <button 
++                    onClick={() => { setActiveTab('donors'); setIsMenuOpen(false); }} 
++                    className={`flex items-center gap-3 px-4 py-3 text-sm font-bold transition-all ${activeTab === 'donors' ? 'bg-red-50 text-red-600' : 'text-gray-700 hover:bg-gray-50'}`}
++                >
++                    <UserPlus size={16} /> মেম্বার লিস্ট
++                </button>
++                <button 
++                    onClick={() => { setActiveTab('requests'); setIsMenuOpen(false); }} 
++                    className={`flex items-center gap-3 px-4 py-3 text-sm font-bold transition-all ${activeTab === 'requests' ? 'bg-red-50 text-red-600' : 'text-gray-700 hover:bg-gray-50'}`}
++                >
++                    <Clock size={16} /> রিকোয়েস্ট
++                </button>
++                <button 
++                    onClick={() => { setActiveTab('verifications' as any); setIsMenuOpen(false); }} 
++                    className={`flex items-center gap-3 px-4 py-3 text-sm font-bold transition-all ${activeTab === ('verifications' as any) ? 'bg-red-50 text-red-600' : 'text-gray-700 hover:bg-gray-50'}`}
++                >
++                    <ShieldCheck size={16} /> ভেরিফিকেশন ({donors.filter(d => d.verificationStatus === 'pending').length})
++                </button>
++                {isSuperAdmin && (
++                    <button 
++                        onClick={() => { setActiveTab('admins'); setIsMenuOpen(false); }} 
++                        className={`flex items-center gap-3 px-4 py-3 text-sm font-bold transition-all ${activeTab === 'admins' ? 'bg-red-50 text-red-600' : 'text-gray-700 hover:bg-gray-50'}`}
++                    >
++                        <ShieldCheck size={16} /> এডমিন সেটআপ
++                    </button>
++                )}
++                <div className="h-[1px] bg-gray-100 my-1"></div>
++                <button 
++                    onClick={() => { onLogout(); setIsMenuOpen(false); }} 
++                    className="flex items-center gap-3 px-4 py-3 text-sm font-bold text-red-600 hover:bg-red-50 transition-all"
++                >
++                    <LogOut size={16} /> লগ আউট
++                </button>
++              </div>
++            </>
++          )}
++        </div>

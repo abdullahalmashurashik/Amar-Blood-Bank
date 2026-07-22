@@ -1,6 +1,8 @@
 {
-  "name": "আমার ব্লাড ব্যাংক",
+  "name": "আমার ব্লাড ব্যাংক | মুক্তাগাছা",
   "description": "Blood donor management system for Muktagachha, Mymensingh.",
   "requestFramePermissions": [],
-  "majorCapabilities": []
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

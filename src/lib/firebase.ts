@@ -1,20 +1,75 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence } from 'firebase/auth';
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
+import { initializeFirestore, memoryLocalCache } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-// Set persistence to LOCAL to ensure user stays signed in across sessions/refreshes
-setPersistence(auth, browserLocalPersistence).catch(console.error);
 
-// Using initializeFirestore with persistence enabled and enhanced settings for stability
+// Use browserLocalPersistence to keep users logged in on their devices
+setPersistence(auth, browserLocalPersistence).catch((err) => {
+  console.error("Failed to set persistent auth, falling back...", err);
+});
+
+// Using initializeFirestore with memory cache to prevent indexedDB issues in iframe
 export const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({
-    tabManager: persistentMultipleTabManager()
-  }),
+  localCache: memoryLocalCache(),
   experimentalForceLongPolling: true,
+  ...({ useFetchStreams: false } as any),
 }, firebaseConfig.firestoreDatabaseId); 
 export const storage = getStorage(app);
 export const provider = new GoogleAuthProvider();
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+  }
+}
+
+let connectionErrorListener: ((errorMsg: string) => void) | null = null;
+
+export function registerConnectionErrorListener(listener: (errorMsg: string) => void) {
+  connectionErrorListener = listener;
+}
+
+export function unregisterConnectionErrorListener() {
+  connectionErrorListener = null;
+}
+
+export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
+  const errorStr = error instanceof Error ? error.message : String(error);
+  
+  const errInfo: FirestoreErrorInfo = {
+    error: errorStr,
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+    },
+    operationType,
+    path
+  };
+
+  console.error('Firestore Error Details:', JSON.stringify(errInfo));
+  
+  if (connectionErrorListener) {
+    connectionErrorListener(errorStr);
+  }
+
+  throw new Error(JSON.stringify(errInfo));
+}

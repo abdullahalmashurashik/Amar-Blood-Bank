@@ -1,0 +1,14 @@
+--- src/components/AdminDashboard.tsx
++++ src/components/AdminDashboard.tsx
+@@ -6,3 +6,3 @@
+ import { Donor, BloodRequest, Admin } from '@/src/types';
+-import { Trash2, CheckCircle2, UserPlus, Clock, Search, Edit2, X, Save, ShieldCheck, Mail, Lock, Download } from 'lucide-react';
++import { Trash2, CheckCircle2, UserPlus, Clock, Search, Edit2, X, Save, ShieldCheck, Mail, Lock, Download, Menu, LogOut, Heart } from 'lucide-react';
+ import { MUKTAGACHA_DATA, LOCATIONS, UPAZILAS, UNIONS } from '@/src/constants';
+@@ -36,3 +36,5 @@
+ 
+-export default function AdminDashboard({ donors, bloodRequests, onUpdate, currentAdmin }: { donors: Donor[], bloodRequests: BloodRequest[], onUpdate: () => void, currentAdmin: Admin }) {
++export default function AdminDashboard({ donors, bloodRequests, onUpdate, currentAdmin, onBack, onLogout }: { donors: Donor[], bloodRequests: BloodRequest[], onUpdate: () => void, currentAdmin: Admin, onBack: () => void, onLogout: () => void }) {
+   const [activeTab, setActiveTab] = useState<'donors' | 'requests' | 'admins'>('requests');
++  const [isMenuOpen, setIsMenuOpen] = useState(false);
+   const [loading, setLoading] = useState(false);

@@ -45,7 +45,7 @@ export default function CustomSelect({ label, value, options, onChange, classNam
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="relative w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]"
+              className="relative w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]"
             >
               <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
                 <span className="font-bold text-gray-900 text-base">{label}</span>

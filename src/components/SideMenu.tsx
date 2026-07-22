@@ -1,6 +1,9 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, LogOut, ShieldCheck, Heart, Info, MessageCircle, Settings, User } from 'lucide-react';
+import { X, LogOut, ShieldCheck, Heart, Info, MessageCircle, MessageSquare, Settings, User, Moon, Sun, HelpCircle, Trash2, QrCode, Compass } from 'lucide-react';
+import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import FAQSection from './FAQSection';
 
 interface SideMenuProps {
   isOpen: boolean;
@@ -8,9 +11,17 @@ interface SideMenuProps {
   onLogout: () => void;
   onAdminPanel: () => void;
   onProfile: () => void;
+  onReferrals: () => void;
+  onChats: () => void;
+  onGiveFeedback: () => void;
+  onQRScanner: () => void;
+  onNearMe: () => void;
   userEmail?: string | null;
   userName?: string | null;
   userPhoto?: string | null;
+  profileCompletion?: number;
+  isProfileComplete?: boolean;
+  hasUnreadMessages?: boolean;
 }
 
 const SideMenu: React.FC<SideMenuProps> = ({ 
@@ -19,12 +30,23 @@ const SideMenu: React.FC<SideMenuProps> = ({
   onLogout, 
   onAdminPanel,
   onProfile,
+  onReferrals,
+  onChats,
+  onGiveFeedback,
+  onQRScanner,
+  onNearMe,
   userEmail,
   userName,
-  userPhoto
+  userPhoto,
+  profileCompletion,
+  isProfileComplete,
+  hasUnreadMessages
 }) => {
+  const [isFAQOpen, setIsFAQOpen] = React.useState(false);
+
   return (
-    <AnimatePresence>
+    <>
+      <AnimatePresence>
       {isOpen && (
         <>
           {/* Overlay */}
@@ -42,85 +64,148 @@ const SideMenu: React.FC<SideMenuProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed top-0 right-0 bottom-0 w-72 bg-white z-[101] shadow-2xl flex flex-col p-6 overflow-y-auto"
+            className="fixed top-0 right-0 bottom-0 w-72 bg-white z-[101] shadow-2xl flex flex-col p-5 overflow-y-auto border-l "
           >
-            <div className="flex items-center justify-between mb-8">
+            <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
-                <div className="bg-red-50 p-2 rounded-xl">
-                  <Heart className="text-red-500 fill-red-500" size={20} />
+                <div className="bg-red-50 p-1.5 rounded-lg">
+                  <Heart className="text-red-500 fill-red-500" size={18} />
                 </div>
-                <span className="font-black text-gray-900 tracking-tight uppercase">মেনু</span>
+                <span className="font-black text-gray-900 tracking-tight uppercase text-sm">মেনু</span>
               </div>
               <button 
                 onClick={onClose}
-                className="p-2 hover:bg-gray-100 rounded-full transition-colors"
+                className="p-1.5 hover:bg-gray-100 rounded-full transition-colors"
               >
-                <X size={24} className="text-gray-400" />
+                <X size={20} className="text-gray-400" />
               </button>
             </div>
 
-            {/* Profile Section */}
-            <div className="bg-red-50/50 p-4 rounded-3xl mb-6 flex flex-col items-center text-center gap-2 border border-red-50">
-               <img src={userPhoto || ''} className="w-16 h-16 rounded-full border-2 border-white shadow-sm mb-1 object-cover" />
-               <div>
-                  <p className="font-black text-gray-900 leading-tight">{userName}</p>
-                  <p className="text-[10px] font-bold text-gray-400 truncate max-w-[200px]">{userEmail}</p>
-               </div>
-            </div>
-
-            <div className="flex flex-col gap-2 flex-grow">
+            <div className="flex flex-col gap-1.5 flex-grow">
                <button 
                 onClick={() => { onProfile(); onClose(); }}
-                className="flex items-center gap-4 p-4 hover:bg-gray-50 rounded-2xl transition-all group"
+                className="flex items-center gap-3 py-2.5 px-3 hover:bg-gray-50 rounded-xl transition-all group relative"
                >
-                  <div className="p-2 bg-gray-50 group-hover:bg-red-600 group-hover:text-white transition-colors rounded-xl">
-                    <User size={20} />
+                  <div className="p-1.5 bg-gray-50 group-hover:bg-red-600 group-hover:text-white transition-colors rounded-lg">
+                    <User size={18} />
                   </div>
-                  <span className="font-bold text-gray-700">আমার প্রোফাইল</span>
+                  <span className="font-bold text-gray-700 text-sm">আমার প্রোফাইল</span>
+                  {isProfileComplete === false && (
+                    <span className="ml-auto bg-red-600 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full animate-pulse">
+                      অসম্পূর্ণ
+                    </span>
+                  )}
+               </button>
+
+               <button 
+                onClick={() => { onNearMe(); onClose(); }}
+                className="flex items-center gap-3 py-2.5 px-3 hover:bg-gray-50 rounded-xl transition-all group"
+               >
+                  <div className="p-1.5 bg-gray-50 group-hover:bg-red-600 group-hover:text-white transition-colors rounded-lg">
+                    <Compass size={18} />
+                  </div>
+                  <span className="font-bold text-gray-700 text-sm">কাছের রক্তদাতা</span>
+               </button>
+
+               <button 
+                onClick={() => { onReferrals(); onClose(); }}
+                className="flex items-center gap-3 py-2.5 px-3 hover:bg-gray-50 rounded-xl transition-all group"
+               >
+                  <div className="p-1.5 bg-gray-50 group-hover:bg-red-600 group-hover:text-white transition-colors rounded-lg">
+                    <User size={18} />
+                  </div>
+                  <span className="font-bold text-gray-700 text-sm">রেফারেল ড্যাশবোর্ড</span>
+               </button>
+
+               <button 
+                onClick={() => { onChats(); onClose(); }}
+                className="flex items-center gap-3 py-2.5 px-3 hover:bg-gray-50 rounded-xl transition-all group"
+               >
+                  <div className="p-1.5 bg-gray-50 group-hover:bg-red-600 group-hover:text-white transition-colors rounded-lg relative">
+                    <MessageCircle size={18} />
+                    {hasUnreadMessages && (
+                      <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-red-600 border-2 border-white rounded-full animate-bounce"></span>
+                    )}
+                  </div>
+                  <span className={`text-sm ${hasUnreadMessages ? 'font-black text-red-600' : 'font-bold text-gray-700'}`}>মেসেজ ও চ্যাট</span>
+                  {hasUnreadMessages && (
+                    <span className="ml-auto bg-red-600 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full">
+                      নতুন বার্তা
+                    </span>
+                  )}
                </button>
 
                <button 
                 onClick={() => { onAdminPanel(); onClose(); }}
-                className="flex items-center gap-4 p-4 hover:bg-gray-50 rounded-2xl transition-all group"
+                className="flex items-center gap-3 py-2.5 px-3 hover:bg-gray-50 rounded-xl transition-all group"
                >
-                  <div className="p-2 bg-gray-50 group-hover:bg-red-600 group-hover:text-white transition-colors rounded-xl">
-                    <ShieldCheck size={20} />
+                  <div className="p-1.5 bg-gray-50 group-hover:bg-red-600 group-hover:text-white transition-colors rounded-lg">
+                    <ShieldCheck size={18} />
                   </div>
-                  <span className="font-bold text-gray-700">অ্যাডমিন প্যানেল</span>
+                  <span className="font-bold text-gray-700 text-sm">অ্যাডমিন প্যানেল</span>
                </button>
 
-               <div className="h-[1px] bg-gray-100 my-2 mx-4" />
+               <button 
+                onClick={() => { setIsFAQOpen(true); }}
+                className="flex items-center gap-3 py-2.5 px-3 hover:bg-gray-50 rounded-xl transition-all group"
+               >
+                  <div className="p-1.5 bg-gray-50 group-hover:bg-red-600 group-hover:text-white transition-colors rounded-lg">
+                    <HelpCircle size={18} />
+                  </div>
+                  <span className="font-bold text-gray-700 text-sm">জিজ্ঞাসিত প্রশ্ন</span>
+               </button>
+
+               <button 
+                onClick={() => { 
+                  (window as any).toggleHealthTips?.();
+                  onClose();
+                }}
+                className="flex items-center gap-3 py-2.5 px-3 hover:bg-gray-50 rounded-xl transition-all group"
+               >
+                  <div className="p-1.5 bg-gray-50 group-hover:bg-red-600 group-hover:text-white transition-colors rounded-lg">
+                    <Info size={18} />
+                  </div>
+                  <span className="font-bold text-gray-700 text-sm">রক্তদান হেলথ টিপস</span>
+               </button>
+
+               {/* Give Feedback Option */}
+               <button 
+                id="sidemenu-give-feedback-btn"
+                onClick={() => { 
+                  onGiveFeedback();
+                  onClose();
+                }}
+                className="flex items-center gap-3 py-2.5 px-3 hover:bg-gray-50 rounded-xl transition-all group"
+               >
+                  <div className="p-1.5 bg-gray-50 group-hover:bg-red-600 group-hover:text-white transition-colors rounded-lg">
+                    <MessageSquare size={18} />
+                  </div>
+                  <span className="font-bold text-gray-700 text-sm">মতামত ও বাগ রিপোর্ট</span>
+               </button>
+
+               <div className="h-[1px] bg-gray-100 my-1 mx-2" />
             </div>
 
-            <div className="mt-auto flex flex-col gap-4">
+            <div className="mt-auto flex flex-col gap-3">
               <button 
                 onClick={onLogout}
-                className="flex items-center gap-4 p-4 bg-gray-50 hover:bg-red-50 text-red-600 rounded-2xl transition-all group"
+                className="flex items-center gap-3 py-2.5 px-3 bg-gray-50 hover:bg-red-50 text-red-600 rounded-xl transition-all group"
               >
-                 <div className="p-2 bg-white rounded-xl shadow-sm">
-                   <LogOut size={20} />
+                 <div className="p-1.5 bg-white rounded-lg shadow-sm">
+                   <LogOut size={18} />
                  </div>
-                 <span className="font-black uppercase text-xs tracking-widest">লগআউট করুন</span>
+                 <span className="font-black uppercase text-[10px] tracking-widest">লগআউট করুন</span>
               </button>
 
-              <div className="flex flex-col items-center mb-2">
-                <p className="text-[10px] font-bold text-gray-400">
-                  সহযোগিতায়: {' '}
-                  <a 
-                    href="https://www.facebook.com/abdullah.al.mashur.bd" 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="text-red-500 hover:text-red-600 transition-colors"
-                  >
-                    Abdullah Al Mashur (Ashik)
-                  </a>
-                </p>
+              <div className="flex flex-col items-start mb-1">
               </div>
             </div>
           </motion.div>
         </>
       )}
     </AnimatePresence>
+    <FAQSection isOpen={isFAQOpen} onClose={() => setIsFAQOpen(false)} />
+    </>
   );
 };
 

@@ -1,29 +1,40 @@
 import React, { useState } from 'react';
 import { addDoc, collection } from 'firebase/firestore';
-import { db } from '@/src/lib/firebase';
+import { db, OperationType, handleFirestoreError } from '@/src/lib/firebase';
 import { MUKTAGACHA_DATA, LOCATIONS, UPAZILAS, UNIONS } from '@/src/constants';
 import CustomSelect from '@/src/components/ui/CustomSelect';
+import { Contact } from 'lucide-react';
+import { selectMultipleContacts } from '@/src/utils/contactPicker';
+import ContactPickerModal, { PhoneContact } from '@/src/components/ContactPickerModal';
+import { AnimatePresence } from 'motion/react';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 export default function DonorForm({ onCreated, onCancel }: { onCreated: () => void, onCancel: () => void }) {
     const [loading, setLoading] = useState(false);
+    const [name, setName] = useState('');
+    const [phone, setPhone] = useState('');
+    const [email, setEmail] = useState('');
+    const [secondaryPhone, setSecondaryPhone] = useState('');
+    const [whatsapp, setWhatsapp] = useState('');
+    const [imo, setImo] = useState('');
+    const [facebookURL, setFacebookURL] = useState('');
+    const [photoURL, setPhotoURL] = useState('');
     const [division, setDivision] = useState('');
     const [district, setDistrict] = useState('');
     const [upazila, setUpazila] = useState('');
     const [union, setUnion] = useState('');
     const [area, setArea] = useState('');
     const [bloodGroup, setBloodGroup] = useState('O+');
+    const [donationCount, setDonationCount] = useState(0);
     const [lastDonationDate, setLastDonationDate] = useState('');
+
+    const [pickedContacts, setPickedContacts] = useState<PhoneContact[]>([]);
+    const [showContactPicker, setShowContactPicker] = useState(false);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
-        const form = e.target as HTMLFormElement;
-        const name = (form.elements.namedItem('name') as HTMLInputElement).value;
-        const phone = (form.elements.namedItem('phone') as HTMLInputElement).value;
-        const facebookURL = (form.elements.namedItem('facebookURL') as HTMLInputElement).value;
-
         if (!name.trim()) { alert('নাম আবশ্যিক'); setLoading(false); return; }
         if (!phone.trim()) { alert('ফোন নম্বর আবশ্যিক'); setLoading(false); return; }
         if (!facebookURL.trim()) { alert('ফেসবুক প্রোফাইল লিংক আবশ্যিক'); setLoading(false); return; }
@@ -34,18 +45,21 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
         if (!area.trim()) { alert('এলাকা আবশ্যিক'); setLoading(false); return; }
 
         let locationType: 'city_corporation' | 'union' | undefined;
-        if (upazila === "ময়মনসিংহ সদর" && union === "ময়মনসিংহ সিটি কর্পোরেশন") {
+        if (upazila === "ময়মনসিংহ সদর" && union === "ময়মনসিংহ সিটি কর্পোরেশন") {
             locationType = 'city_corporation';
-        } else if (upazila === "ময়মনসিংহ সদর") {
+        } else if (upazila === "ময়মনসিংহ সদর") {
             locationType = 'union';
         }
 
         const data = {
-            name: (form.elements.namedItem('name') as HTMLInputElement).value,
-            phone: (form.elements.namedItem('phone') as HTMLInputElement).value,
-            email: (form.elements.namedItem('email') as HTMLInputElement).value,
-            facebookURL: (form.elements.namedItem('facebookURL') as HTMLInputElement).value,
-            photoURL: (form.elements.namedItem('photoURL') as HTMLInputElement).value || null,
+            name: name,
+            phone: phone,
+            secondaryPhone: secondaryPhone || null,
+            whatsapp: whatsapp || null,
+            imo: imo || null,
+            email: email,
+            facebookURL: facebookURL,
+            photoURL: photoURL || null,
             bloodGroup: bloodGroup,
             division: division,
             district: district,
@@ -53,17 +67,19 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
             union: union,
             locationType: locationType || null,
             area: area,
+            donationCount: donationCount,
             lastDonationDate: lastDonationDate,
             uid: 'ext_' + Date.now().toString(),
             donationHistory: lastDonationDate ? [lastDonationDate] : [],
             isProfileComplete: true,
             createdAt: new Date().toISOString()
         };
+        const donorPath = 'donors';
         try {
-            await addDoc(collection(db, 'donors'), data);
+            await addDoc(collection(db, donorPath), data);
             onCreated();
         } catch (error) {
-            console.error('Error adding donor:', error);
+            handleFirestoreError(error, OperationType.CREATE, donorPath);
         } finally {
             setLoading(false);
         }
@@ -71,15 +87,49 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
 
     return (
         <form onSubmit={handleSubmit} className="bg-white p-5 rounded-2xl border-2 border-emerald-100 shadow-xl flex flex-col gap-3">
-            <div className="mb-1">
+            <div className="flex flex-col gap-2 mb-1">
                 <h3 className="font-bold text-emerald-600">নতুন রক্তদাতার তথ্য</h3>
+                <button 
+                    type="button"
+                    onClick={async () => {
+                        const contacts = await selectMultipleContacts();
+                        if (contacts && contacts.length > 0) {
+                            if (contacts.length === 1) {
+                                setName(contacts[0].name);
+                                setPhone(contacts[0].phone);
+                                if (contacts[0].icon) setPhotoURL(contacts[0].icon);
+                            } else {
+                                setPickedContacts(contacts);
+                                setShowContactPicker(true);
+                            }
+                        }
+                    }}
+                    className="w-fit text-[10px] bg-emerald-50 text-emerald-600 border border-emerald-100 py-1.5 px-3 rounded-xl font-black flex items-center gap-1.5 transition-all hover:bg-emerald-100"
+                >
+                    <Contact size={12} /> ফোন বুক থেকে তথ্য নিন
+                </button>
             </div>
-            
-            <input name="name" placeholder="রক্তদাতার পুরো নাম *" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" required />
-            <input name="phone" placeholder="ফোন নম্বর *" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" required />
-            <input name="email" type="email" placeholder="ইমেইল অ্যাড্রেস (ঐচ্ছিক)" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" />
-            <input name="facebookURL" placeholder="ফেসবুক প্রোফাইল লিংক *" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" required />
-            <input name="photoURL" placeholder="প্রোফাইল ছবির লিংক (ঐচ্ছিক)" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input name="name" value={name} onChange={e => setName(e.target.value)} placeholder="রক্তদাতার পুরো নাম *" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" required />
+                <input name="phone" value={phone} onChange={e => setPhone(e.target.value)} placeholder="ফোন নম্বর *" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" required />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input name="email" value={email} onChange={e => setEmail(e.target.value)} type="email" placeholder="ইমেইল অ্যাড্রেস (ঐচ্ছিক)" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" />
+                <input name="secondaryPhone" value={secondaryPhone} onChange={e => setSecondaryPhone(e.target.value)} placeholder="বিকল্প ফোন নম্বর (ঐচ্ছিক)" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input name="whatsapp" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="হোয়াটসঅ্যাপ নম্বর (ঐচ্ছিক)" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" />
+                <input name="imo" value={imo} onChange={e => setImo(e.target.value)} placeholder="ইমু নম্বর (ঐচ্ছিক)" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-1 gap-2">
+                <input name="facebookURL" value={facebookURL} onChange={e => setFacebookURL(e.target.value)} placeholder="ফেসবুক প্রোফাইল লিংক *" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" required />
+            </div>
+
+            <input name="photoURL" value={photoURL} onChange={e => setPhotoURL(e.target.value)} placeholder="প্রোফাইল ছবির লিংক (ঐচ্ছিক)" className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" />
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div className="flex flex-col gap-1">
@@ -88,7 +138,7 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
                         label="বিভাগ"
                         value={division}
                         options={Object.keys(LOCATIONS)}
-                        onChange={val => {setDivision(val); setDistrict(''); setUpazila('');}}
+                        onChange={val => {setDivision(val); setDistrict(''); setUpazila(''); setUnion(''); setArea('');}}
                         placeholder="বিভাগ"
                     />
                 </div>
@@ -98,7 +148,7 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
                         label="জেলা"
                         value={district}
                         options={division ? LOCATIONS[division as keyof typeof LOCATIONS] : []}
-                        onChange={val => {setDistrict(val); setUpazila('');}}
+                        onChange={val => {setDistrict(val); setUpazila(''); setUnion(''); setArea('');}}
                         placeholder="জেলা"
                     />
                 </div>
@@ -136,7 +186,7 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-1 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div className="flex flex-col gap-1">
                     <label className="text-[10px] font-bold text-gray-400 ml-1">এলাকা/গ্রাম <span className="text-red-500">*</span></label>
                     {upazila === "মুক্তাগাছা" && union && MUKTAGACHA_DATA[union as keyof typeof MUKTAGACHA_DATA] ? (
@@ -156,27 +206,39 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
                         />
                     )}
                 </div>
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-gray-400 ml-1">রক্তের গ্রুপ</label>
+                    <CustomSelect 
+                        label="রক্তের গ্রুপ"
+                        value={bloodGroup}
+                        options={BLOOD_GROUPS}
+                        onChange={val => setBloodGroup(val)}
+                        placeholder="রক্তের গ্রুপ"
+                    />
+                </div>
             </div>
 
-            <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-gray-400 ml-1">রক্তের গ্রুপ</label>
-                <CustomSelect 
-                    label="রক্তের গ্রুপ"
-                    value={bloodGroup}
-                    options={BLOOD_GROUPS}
-                    onChange={val => setBloodGroup(val)}
-                    placeholder="রক্তের গ্রুপ"
-                />
-            </div>
-
-            <div className="flex flex-col gap-1">
-                <label className="text-[10px] font-bold text-gray-400 ml-1">সর্বশেষ রক্তদানের তারিখ (ঐচ্ছিক)</label>
-                <input 
-                    type="date" 
-                    value={lastDonationDate}
-                    onChange={(e) => setLastDonationDate(e.target.value)}
-                    className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" 
-                />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-gray-400 ml-1">রক্তদানের সংখ্যা</label>
+                    <input 
+                        type="number" 
+                        min="0"
+                        value={donationCount}
+                        onChange={(e) => setDonationCount(parseInt(e.target.value) || 0)}
+                        className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" 
+                        placeholder="কতবার রক্ত দিয়েছেন?" 
+                    />
+                </div>
+                <div className="flex flex-col gap-1">
+                    <label className="text-[10px] font-bold text-gray-400 ml-1">সর্বশেষ রক্তদান (ঐচ্ছিক)</label>
+                    <input 
+                        type="date" 
+                        value={lastDonationDate}
+                        onChange={(e) => setLastDonationDate(e.target.value)}
+                        className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-emerald-500 outline-none" 
+                    />
+                </div>
             </div>
 
             <div className="flex flex-col gap-1 mt-2">
@@ -195,6 +257,21 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
                     বাতিল করুন
                 </button>
             </div>
+
+            <AnimatePresence>
+                {showContactPicker && (
+                    <ContactPickerModal 
+                        contacts={pickedContacts}
+                        onClose={() => setShowContactPicker(false)}
+                        onSelect={(contact) => {
+                            setName(contact.name);
+                            setPhone(contact.phone);
+                            if (contact.icon) setPhotoURL(contact.icon);
+                            setShowContactPicker(false);
+                        }}
+                    />
+                )}
+            </AnimatePresence>
         </form>
     );
 }

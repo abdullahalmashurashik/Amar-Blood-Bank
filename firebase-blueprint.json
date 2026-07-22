@@ -2,7 +2,7 @@
   "entities": {
     "Donor": {
       "title": "Donor",
-      "description": "A blood donor in Muktagachha.",
+      "description": "A blood donor profile.",
       "type": "object",
       "properties": {
         "name": { "type": "string" },
@@ -10,12 +10,54 @@
         "phone": { "type": "string" },
         "email": { "type": "string" },
         "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
-        "lastDonationDate": { "type": "string", "format": "date" },
+        "lastDonationDate": { "type": "string" },
+        "division": { "type": "string" },
+        "district": { "type": "string" },
+        "upazila": { "type": "string" },
         "union": { "type": "string" },
         "area": { "type": "string" },
-        "uid": { "type": "string" }
+        "uid": { "type": "string" },
+        "averageRating": { "type": "number" },
+        "totalReviews": { "type": "number" },
+        "donationCount": { "type": "number" },
+        "verificationStatus": { "type": "string", "enum": ["none", "pending", "verified", "rejected"] },
+        "isVerified": { "type": "boolean" },
+        "theme": { "type": "string", "enum": ["light", "dark"] }
       },
-      "required": ["name", "phone", "bloodGroup", "union", "area", "uid"]
+      "required": ["name", "phone", "bloodGroup", "uid"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "A review for a donor.",
+      "type": "object",
+      "properties": {
+        "donorUid": { "type": "string" },
+        "reviewerUid": { "type": "string" },
+        "reviewerName": { "type": "string" },
+        "reviewerPhotoURL": { "type": "string" },
+        "rating": { "type": "number" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["donorUid", "reviewerUid", "reviewerName", "rating", "comment", "createdAt"]
+    },
+    "BloodRequest": {
+      "title": "BloodRequest",
+      "description": "A request for blood donation.",
+      "type": "object",
+      "properties": {
+        "patientName": { "type": "string" },
+        "patientProblem": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "amount": { "type": "number" },
+        "hospital": { "type": "string" },
+        "donationTime": { "type": "string" },
+        "contactName": { "type": "string" },
+        "contactPhone": { "type": "string" },
+        "status": { "type": "string", "enum": ["Pending", "Completed"] },
+        "requesterUid": { "type": "string" }
+      },
+      "required": ["patientName", "bloodGroup", "contactPhone", "status"]
     },
     "SiteStats": {
       "title": "SiteStats",
@@ -25,6 +67,61 @@
         "visitorCount": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       }
+    },
+    "Claim": {
+      "title": "Claim",
+      "description": "A profile claim request.",
+      "type": "object",
+      "properties": {
+        "newUserUid": { "type": "string" },
+        "newUserName": { "type": "string" },
+        "newUserEmail": { "type": "string" },
+        "oldDonorId": { "type": "string" },
+        "oldDonorName": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "merged", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["newUserUid", "oldDonorId", "status", "createdAt"]
+    },
+    "MergeLog": {
+      "title": "MergeLog",
+      "description": "A log entry for a profile merge action.",
+      "type": "object",
+      "properties": {
+        "timestamp": { "type": "string", "format": "date-time" },
+        "adminName": { "type": "string" },
+        "adminEmail": { "type": "string" },
+        "oldDonorName": { "type": "string" },
+        "newUserName": { "type": "string" },
+        "oldDonorId": { "type": "string" },
+        "newUserUid": { "type": "string" },
+        "details": { "type": "object" }
+      },
+      "required": ["timestamp", "adminName", "oldDonorName", "newUserName", "oldDonorId", "newUserUid"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "A chat room between two users.",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array" },
+        "lastMessage": { "type": "string" },
+        "lastMessageAt": { "type": "string" },
+        "lastMessageSender": { "type": "string" }
+      },
+      "required": ["participants"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A chat message within a conversation.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["senderUid", "text", "createdAt"]
     }
   },
   "firestore": {
@@ -32,9 +129,33 @@
       "schema": "Donor",
       "description": "Collection of all registered blood donors."
     },
+    "/donors/{donorId}/reviews/{reviewId}": {
+      "schema": "Review",
+      "description": "Reviews for a specific donor."
+    },
+    "/requests/{requestId}": {
+      "schema": "BloodRequest",
+      "description": "Collection of blood requests."
+    },
     "/siteStats/main": {
       "schema": "SiteStats",
       "description": "Singleton for storage of general statistics."
+    },
+    "/claims/{claimId}": {
+      "schema": "Claim",
+      "description": "Claims made by users for existing donor profiles."
+    },
+    "/merge_logs/{logId}": {
+      "schema": "MergeLog",
+      "description": "Logs of all profile merge operations performed by admins."
+    },
+    "/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Collection of chat conversations."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Sub-collection of messages within a conversation."
     }
   }
 }

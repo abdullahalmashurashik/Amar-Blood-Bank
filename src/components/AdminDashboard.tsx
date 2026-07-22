@@ -1,18 +1,113 @@
 import React, { useState, useEffect } from 'react';
-import { Donor, BloodRequest, Admin } from '@/src/types';
-import { doc, deleteDoc, updateDoc, collection, addDoc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db } from '@/src/lib/firebase';
+import { jsPDF } from 'jspdf';
+import ProfileMergeModal from '@/src/components/ProfileMergeModal';
+import { Donor, BloodRequest, Admin, Claim, MergeLog } from '@/src/types';
+import { doc, deleteDoc, updateDoc, collection, addDoc, onSnapshot, serverTimestamp, setDoc, getDoc, query, orderBy, limit } from 'firebase/firestore';
+import { db, OperationType, handleFirestoreError } from '@/src/lib/firebase';
 import { PATIENT_PROBLEMS, MUKTAGACHA_DATA, LOCATIONS, UPAZILAS, UNIONS } from '@/src/constants';
 import CustomSelect from '@/src/components/ui/CustomSelect';
-import { Trash2, CheckCircle2, UserPlus, Clock, Search, Edit2, X, Save, ShieldCheck, Mail, Lock, Download } from 'lucide-react';
+import { Trash2, CheckCircle2, UserPlus, Clock, Search, Edit2, X, Save, ShieldCheck, Mail, Lock, Download, Menu, LogOut, ArrowLeft, ArrowRight, History, Contact, Droplet } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
+import { selectMultipleContacts } from '@/src/utils/contactPicker';
+import ContactPickerModal, { PhoneContact } from '@/src/components/ContactPickerModal';
+import { compressImage } from '@/src/lib/imageUtils';
+import LocationPickerMap from '@/src/components/LocationPickerMap';
+
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line, AreaChart, Area } from 'recharts';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 const RELATIONS = ['নিজে', 'ভাই', 'বোন', 'ছেলে', 'মেয়ে', 'বাবা', 'মা', 'বন্ধু', 'আত্মীয়'];
 
-export default function AdminDashboard({ donors, bloodRequests, onUpdate, currentAdmin }: { donors: Donor[], bloodRequests: BloodRequest[], onUpdate: () => void, currentAdmin: Admin }) {
-  const [activeTab, setActiveTab] = useState<'donors' | 'requests' | 'admins'>('requests');
+function getFacebookPhotoURL(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const cleanUrl = url.trim();
+  if (cleanUrl.includes('graph.facebook.com')) return cleanUrl;
+  
+  try {
+    const urlObj = new URL(cleanUrl);
+    if (urlObj.hostname.includes('facebook.com')) {
+      const idParam = urlObj.searchParams.get('id');
+      if (idParam) {
+        return `https://graph.facebook.com/${idParam}/picture?type=large`;
+      }
+      const pathParts = urlObj.pathname.split('/').filter(Boolean);
+      if (pathParts.length > 0) {
+        const username = pathParts[0];
+        if (username && username !== 'profile.php' && username !== 'share' && username !== 'sharer' && username !== 'people' && username !== 'groups') {
+          return `https://graph.facebook.com/${username}/picture?type=large`;
+        }
+        if (username === 'people' && pathParts.length >= 2) {
+          const possibleUsername = pathParts[1];
+          if (possibleUsername) return `https://graph.facebook.com/${possibleUsername}/picture?type=large`;
+        }
+      }
+    }
+  } catch (e) {
+    if (/^\d+$/.test(cleanUrl)) {
+      return `https://graph.facebook.com/${cleanUrl}/picture?type=large`;
+    }
+  }
+  return null;
+}
+
+const getClosestMuktagachaLocation = (lat: number, lng: number) => {
+  const unionCoords: Record<string, { lat: number, lng: number }> = {
+    "মুক্তাগাছা পৌরসভা": { lat: 24.7570, lng: 90.2640 },
+    "দুল্লা": { lat: 24.7081, lng: 90.2312 },
+    "বড়গ্রাম": { lat: 24.7930, lng: 90.2920 },
+    "তারাটি": { lat: 24.8150, lng: 90.2450 },
+    "কুমারগাতা": { lat: 24.7310, lng: 90.2850 },
+    "বাঁশাটি": { lat: 24.7450, lng: 90.2100 },
+    "মানকোন": { lat: 24.7830, lng: 90.2410 },
+    "ঘোগা": { lat: 24.6850, lng: 90.2780 },
+    "দাওগাঁও": { lat: 24.8320, lng: 90.1750 },
+    "কাশিমপুর": { lat: 24.7920, lng: 90.1980 },
+    "খেরুয়াজানী": { lat: 24.7010, lng: 90.1820 }
+  };
+
+  let closestUnion = "মুক্তাগাছা পৌরসভা";
+  let closestVillage = "";
+  let minDistance = Infinity;
+
+  for (const [unionName, coords] of Object.entries(unionCoords)) {
+    const villages = MUKTAGACHA_DATA[unionName as keyof typeof MUKTAGACHA_DATA] || [];
+    villages.forEach((village, idx) => {
+      // Golden Spiral distribution
+      const angle = (idx * 137.5) * Math.PI / 180;
+      const r = 0.002 + 0.009 * (idx / Math.max(1, villages.length));
+      const vLat = coords.lat + r * Math.sin(angle);
+      const vLng = coords.lng + r * Math.cos(angle);
+
+      const dist = Math.hypot(lat - vLat, lng - vLng);
+      if (dist < minDistance) {
+        minDistance = dist;
+        closestUnion = unionName;
+        closestVillage = village;
+      }
+    });
+  }
+
+  // Fallback if no village found
+  if (!closestVillage) {
+    closestVillage = (MUKTAGACHA_DATA[closestUnion as keyof typeof MUKTAGACHA_DATA] || [])[0] || "";
+  }
+
+  return {
+    division: "ময়মনসিংহ",
+    district: "ময়মনসিংহ",
+    upazila: "মুক্তাগাছা",
+    union: closestUnion,
+    area: closestVillage
+  };
+};
+
+export default function AdminDashboard({ donors, bloodRequests, onUpdate, currentAdmin, onBack, onLogout }: { donors: Donor[], bloodRequests: BloodRequest[], onUpdate: () => void, currentAdmin: Admin, onBack: () => void, onLogout: () => void }) {
+  const [activeTab, setActiveTab] = useState<'donors' | 'requests' | 'admins' | 'claims' | 'logs' | 'analytics'>('donors');
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [donorSearch, setDonorSearch] = useState('');
+  const [logSearch, setLogSearch] = useState('');
+  const [logFilterAdminEmail, setLogFilterAdminEmail] = useState('All');
   
   // Admin Management State
   const [admins, setAdmins] = useState<Admin[]>([]);
@@ -20,6 +115,36 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
   const [newAdminPassword, setNewAdminPassword] = useState('');
 
   const isSuperAdmin = currentAdmin.role === 'super_admin';
+
+  // Data for Analytics Charts
+  const bloodGroupData = BLOOD_GROUPS.map(bg => ({
+    name: bg,
+    value: donors.filter(d => d.bloodGroup === bg).length
+  }));
+
+  const CHART_COLORS = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316'];
+
+  const last6Months = Array.from({ length: 6 }).map((_, i) => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - i);
+    return {
+      name: d.toLocaleString('bn-BD', { month: 'short' }),
+      requests: 0,
+      completed: 0,
+      month: d.getMonth(),
+      year: d.getFullYear()
+    };
+  }).reverse();
+
+  bloodRequests.forEach(req => {
+    if (!req.createdAt) return;
+    const date = new Date((req.createdAt as any)?.seconds ? (req.createdAt as any).seconds * 1000 : (req.createdAt as any));
+    const monthData = last6Months.find(m => m.month === date.getMonth() && m.year === date.getFullYear());
+    if (monthData) {
+      monthData.requests++;
+      if (req.status === 'Completed') monthData.completed++;
+    }
+  });
 
   useEffect(() => {
     if (isSuperAdmin && activeTab === 'admins') {
@@ -71,8 +196,217 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
   const [editingDonorId, setEditingDonorId] = useState<string | null>(null);
   const [editDonorData, setEditDonorData] = useState<Partial<Donor>>({});
   
+  // Admin Add New Donor State
+  const [showAddDonorForm, setShowAddDonorForm] = useState(false);
+  const [newDonorData, setNewDonorData] = useState<Partial<Donor>>({
+    name: '',
+    phone: '',
+    secondaryPhone: '',
+    whatsapp: '',
+    imo: '',
+    email: '',
+    facebookURL: '',
+    photoURL: '',
+    coverURL: '',
+    bloodGroup: '',
+    division: '',
+    district: '',
+    upazila: '',
+    union: '',
+    area: '',
+    lastDonationDate: '',
+  });
+
+  const [pickedContacts, setPickedContacts] = useState<PhoneContact[]>([]);
+  const [showContactPicker, setShowContactPicker] = useState(false);
+
+  const [saveSuccess, setSaveSuccess] = useState(false);
+
+  const handleAddDonorByAdmin = async () => {
+    if (loading) return;
+    setLoading(true);
+    setSaveSuccess(false);
+    try {
+        console.log('Attempting to add donor with data:', newDonorData);
+        let locationType: 'city_corporation' | 'union' | undefined;
+        // Normalizing to ensure consistency with constants.ts (Mymensingh সদর/সিটি কর্পোরেশন)
+        if (newDonorData.upazila === "ময়মনসিংহ সদর" && newDonorData.union === "ময়মনসিংহ সিটি কর্পোরেশন") {
+            locationType = 'city_corporation';
+        } else if (newDonorData.upazila === "ময়মনসিংহ সদর") {
+            locationType = 'union';
+        }
+
+        const generatedUid = 'admin_' + Date.now().toString();
+
+        const dataToSave = {
+            name: newDonorData.name?.trim() || 'অজ্ঞাত সদস্য',
+            phone: newDonorData.phone?.trim() || '',
+            secondaryPhone: newDonorData.secondaryPhone?.trim() || '',
+            whatsapp: newDonorData.whatsapp?.trim() || '',
+            imo: newDonorData.imo?.trim() || '',
+            email: newDonorData.email?.trim() || '',
+            facebookURL: newDonorData.facebookURL?.trim() || '',
+            photoURL: newDonorData.photoURL?.trim() || '',
+            coverURL: newDonorData.coverURL?.trim() || '',
+            bloodGroup: newDonorData.bloodGroup || '',
+            division: newDonorData.division || '',
+            district: newDonorData.district || '',
+            upazila: newDonorData.upazila || '',
+            union: newDonorData.union || '',
+            area: newDonorData.area?.trim() || '',
+            lastDonationDate: newDonorData.lastDonationDate || '',
+            locationType: locationType || '',
+            uid: generatedUid,
+            donationHistory: newDonorData.lastDonationDate ? [newDonorData.lastDonationDate] : [],
+            isProfileComplete: true, 
+            createdAt: new Date().toISOString(),
+            referralCount: 0,
+            verificationStatus: 'none',
+            donationCount: 0
+        };
+
+        console.log('Final data to save to Firestore:', dataToSave);
+        await setDoc(doc(db, 'donors', generatedUid), dataToSave);
+        console.log('Firestore setDoc successful');
+        
+        setSaveSuccess(true);
+        onUpdate();
+        
+        // Success feedback before closing
+        setTimeout(() => {
+            setNewDonorData({
+                name: '',
+                phone: '',
+                secondaryPhone: '',
+                whatsapp: '',
+                imo: '',
+                email: '',
+                facebookURL: '',
+                photoURL: '',
+                coverURL: '',
+                bloodGroup: '',
+                division: '',
+                district: '',
+                upazila: '',
+                union: '',
+                area: '',
+                lastDonationDate: '',
+            });
+            setShowAddDonorForm(false);
+            setSaveSuccess(false);
+        }, 2000);
+    } catch (e: any) {
+        console.error('Error adding donor:', e);
+        alert('যোগ করতে ব্যর্থ: ' + (e.message || 'Error'));
+    } finally {
+        setLoading(false);
+    }
+  };
+  
   const [editingRequestId, setEditingRequestId] = useState<string | null>(null);
   const [editRequestData, setEditRequestData] = useState<Partial<BloodRequest>>({});
+  const [claims, setClaims] = useState<Claim[]>([]);
+  const [selectedClaim, setSelectedClaim] = useState<Claim | null>(null);
+  const [mergeLogs, setMergeLogs] = useState<MergeLog[]>([]);
+
+  useEffect(() => {
+    const claimsPath = 'claims';
+    const logsPath = 'merge_logs';
+
+    const unsubscribeClaims = onSnapshot(collection(db, claimsPath), (snapshot) => {
+      setClaims(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Claim)));
+    }, (error) => {
+      handleFirestoreError(error, OperationType.LIST, claimsPath);
+    });
+
+    const unsubscribeLogs = onSnapshot(query(collection(db, logsPath), orderBy('timestamp', 'desc'), limit(50)), (snapshot) => {
+      setMergeLogs(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as MergeLog)));
+    }, (error) => {
+      console.error("Logs error:", error);
+    });
+
+    return () => {
+      unsubscribeClaims();
+      unsubscribeLogs();
+    };
+  }, []);
+
+  const handleMergeProfileFinal = async (selections: Record<string, 'old' | 'new'>) => {
+    if (!selectedClaim) return;
+    
+    setLoading(true);
+    const donorPath = 'donors';
+    const claimPath = 'claims';
+    const logPath = 'merge_logs';
+
+    try {
+      const oldDonorSnap = await getDoc(doc(db, donorPath, selectedClaim.oldDonorId));
+      const newUserSnap = await getDoc(doc(db, donorPath, selectedClaim.newUserUid));
+      
+      if (!oldDonorSnap.exists() || !newUserSnap.exists()) {
+        alert('তথ্য পাওয়া যায়নি');
+        return;
+      }
+
+      const oldData = oldDonorSnap.data() as Donor;
+      const newData = newUserSnap.data() as Donor;
+
+      // Merge Donation History
+      const mergedHistory = [...(oldData.donationHistory || []), ...(newData.donationHistory || [])]
+        .filter((v, i, a) => a.indexOf(v) === i)
+        .sort();
+
+      // Apply Selections
+      const finalData: any = {
+        donationHistory: mergedHistory,
+        donationCount: Math.max(oldData.donationCount || 0, mergedHistory.length),
+        isProfileComplete: true,
+        lastDonationDate: mergedHistory[mergedHistory.length - 1] || oldData.lastDonationDate || newData.lastDonationDate || null,
+        isClaimed: true,
+        claimedBy: selectedClaim.newUserUid,
+        isVerified: true, // Always true after admin merge
+      };
+
+      // Map selected fields
+      Object.entries(selections).forEach(([field, side]) => {
+        const key = field as keyof Donor;
+        const val = side === 'old' ? (oldData as any)[key] : (newData as any)[key];
+        if (val !== undefined && val !== null) {
+          finalData[key] = val;
+        }
+      });
+
+      // Remove any remaining undefined values to prevent Firestore error
+      const cleanedData = Object.fromEntries(
+        Object.entries(finalData).filter(([_, v]) => v !== undefined)
+      );
+
+      await updateDoc(doc(db, donorPath, selectedClaim.newUserUid), cleanedData);
+      
+      // 2. Log the merge
+      await addDoc(collection(db, logPath), {
+        timestamp: serverTimestamp(),
+        adminName: currentAdmin.name || currentAdmin.email,
+        adminEmail: currentAdmin.email,
+        oldDonorName: oldData.name,
+        newUserName: newData.name,
+        oldDonorId: selectedClaim.oldDonorId,
+        newUserUid: selectedClaim.newUserUid,
+        details: selections
+      });
+
+      await deleteDoc(doc(db, donorPath, selectedClaim.oldDonorId));
+      await deleteDoc(doc(db, claimPath, selectedClaim.id!));
+
+      alert('সফলভাবে প্রোফাইল মার্জ করা হয়েছে!');
+      setSelectedClaim(null);
+      onUpdate();
+    } catch (e: any) {
+      handleFirestoreError(e, OperationType.WRITE, 'merge-claim-final');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleDeleteDonor = async (id: string) => {
     if (confirm('রক্তদাতাকে মুছে ফেলতে চান?')) {
@@ -90,13 +424,14 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
     setLoading(true);
     try {
         let locationType: 'city_corporation' | 'union' | undefined;
-        if (editDonorData.upazila === "ময়মনসিংহ সদর" && editDonorData.union === "ময়মনসিংহ সিটি কর্পোরেশন") {
+        if (editDonorData.upazila === "ময়মনসিংহ সদর" && editDonorData.union === "ময়মনসিংহ সিটি কর্পোরেশন") {
             locationType = 'city_corporation';
-        } else if (editDonorData.upazila === "ময়মনসিংহ সদর") {
+        } else if (editDonorData.upazila === "ময়মনসিংহ সদর") {
             locationType = 'union';
         }
 
         await updateDoc(doc(db, 'donors', editingDonorId), { ...editDonorData, locationType: locationType || null });
+        alert('সফলভাবে আপডেট করা হয়েছে!');
         setEditingDonorId(null);
         onUpdate();
     } catch (e: any) {
@@ -143,22 +478,28 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
     }
   };
 
-  const filteredDonors = donors.filter(d => {
-    const s = donorSearch.toLowerCase();
-    const name = (d.name || '').toLowerCase();
-    const phone = d.phone || '';
-    const area = (d.area || '').toLowerCase();
-    const district = (d.district || '').toLowerCase();
-    const upazila = (d.upazila || '').toLowerCase();
-    const union = (d.union || '').toLowerCase();
-    
-    return name.includes(s) || 
-           phone.includes(s) || 
-           area.includes(s) || 
-           union.includes(s) ||
-           district.includes(s) ||
-           upazila.includes(s);
-  });
+  const filteredDonors = [...donors]
+    .sort((a, b) => {
+        const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return dateB - dateA;
+    })
+    .filter(d => {
+        const s = donorSearch.toLowerCase();
+        const name = (d.name || '').toLowerCase();
+        const phone = d.phone || '';
+        const area = (d.area || '').toLowerCase();
+        const district = (d.district || '').toLowerCase();
+        const upazila = (d.upazila || '').toLowerCase();
+        const union = (d.union || '').toLowerCase();
+        
+        return name.includes(s) || 
+               phone.includes(s) || 
+               area.includes(s) || 
+               union.includes(s) ||
+               district.includes(s) ||
+               upazila.includes(s);
+    });
 
   const handleExportDonorsCSV = () => {
     const headers = ['Name', 'Phone', 'Email', 'Blood Group', 'Division', 'District', 'Upazila', 'Union', 'Area', 'Last Donation Date', 'Facebook URL'];
@@ -200,37 +541,495 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
     document.body.removeChild(link);
   };
 
+  const handleExportDonorsPDF = () => {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const itemHeight = 60;
+    const padding = 40;
+    const headerHeight = 120;
+    const canvasWidth = 800;
+    const canvasHeight = headerHeight + (filteredDonors.length * itemHeight) + padding * 2 + 60;
+    
+    canvas.width = canvasWidth;
+    canvas.height = canvasHeight;
+
+    // Draw white background
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+    // Draw header card
+    ctx.fillStyle = '#dc2626'; // Red 600
+    ctx.fillRect(0, 0, canvasWidth, headerHeight);
+
+    // Title text
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText('আমার ব্লাড ব্যাংক - রক্তদাতার তালিকা', padding, 50);
+
+    // Subtitle/Metadata
+    ctx.font = '16px sans-serif';
+    const currentDate = new Date().toLocaleDateString('bn-BD', { day: '2-digit', month: 'long', year: 'numeric' });
+    ctx.fillText(`রিপোর্ট তৈরির তারিখ: ${currentDate} | মোট রক্তদাতা: ${filteredDonors.length} জন`, padding, 85);
+
+    // Draw columns header
+    let currentY = headerHeight + 30;
+    ctx.fillStyle = '#f3f4f6'; // Gray 100
+    ctx.fillRect(padding, currentY - 20, canvasWidth - padding * 2, 35);
+    
+    ctx.fillStyle = '#374151'; // Gray 700
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText('নাম', padding + 10, currentY);
+    ctx.fillText('গ্রুপ', padding + 220, currentY);
+    ctx.fillText('ফোন নাম্বার', padding + 300, currentY);
+    ctx.fillText('ঠিকানা / এলাকা', padding + 480, currentY);
+
+    currentY += 30;
+
+    // Draw each donor row
+    filteredDonors.forEach((donor, idx) => {
+      // Zebra striping
+      if (idx % 2 === 0) {
+        ctx.fillStyle = '#f9fafb';
+        ctx.fillRect(padding, currentY - 20, canvasWidth - padding * 2, 45);
+      }
+
+      // Border bottom
+      ctx.strokeStyle = '#e5e7eb';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padding, currentY + 25);
+      ctx.lineTo(canvasWidth - padding, currentY + 25);
+      ctx.stroke();
+
+      // Donor Info
+      ctx.fillStyle = '#111827';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(donor.name || '', padding + 10, currentY + 5);
+
+      // Blood Group
+      ctx.fillStyle = '#dc2626';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText(donor.bloodGroup || '', padding + 220, currentY + 5);
+
+      // Phone
+      ctx.fillStyle = '#4b5563';
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(donor.phone || 'মোবাইল নাম্বার', padding + 300, currentY + 5);
+
+      // Address
+      ctx.fillStyle = '#4b5563';
+      ctx.font = '12px sans-serif';
+      const address = [donor.area, donor.union, donor.upazila].filter(Boolean).join(', ');
+      const truncatedAddress = address.length > 35 ? address.substring(0, 35) + '...' : address;
+      ctx.fillText(truncatedAddress || 'ঠিকানা নেই', padding + 480, currentY + 5);
+
+      currentY += 50;
+    });
+
+    // Footer note
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = 'italic 11px sans-serif';
+    ctx.fillText('মানবতার কল্যাণে - আমার ব্লাড ব্যাংক', padding, canvasHeight - 30);
+
+    // Convert canvas to image and generate PDF
+    const imgData = canvas.toDataURL('image/jpeg', 1.0);
+    const pdf = new jsPDF('p', 'px', [canvasWidth, canvasHeight]);
+    pdf.addImage(imgData, 'JPEG', 0, 0, canvasWidth, canvasHeight);
+    pdf.save(`Blood-Donors-List-${new Date().toISOString().split('T')[0]}.pdf`);
+  };
+
   return (
-    <div className="flex flex-col gap-6">
-        {/* Navigation Tabs */}
-        <nav className="bg-white border-2 border-red-50 rounded-2xl p-1.5 flex gap-1.5 shadow-sm overflow-x-auto">
+    <div className="flex flex-col gap-6 w-full max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {/* Admin Header with Sidebar Menu */}
+        <div className="relative">
+          <div className="flex items-center justify-between bg-white p-4 rounded-2xl shadow-sm border border-gray-100">
+            <div className="flex items-center gap-3">
+              <button onClick={onBack} className="p-2.5 bg-gray-50 border border-gray-100 rounded-xl text-gray-400 hover:text-red-500 transition-all"><ArrowLeft size={18} /></button>
+              <h2 className="text-xl font-black text-gray-800">এডমিন প্যানেল</h2>
+            </div>
+            
             <button 
-                onClick={() => setActiveTab('requests')} 
-                className={`flex-1 min-w-[120px] py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
-                    activeTab === 'requests' ? 'bg-red-600 text-white shadow-md' : 'text-gray-500 hover:bg-red-50'
-                }`}
+              onClick={() => setIsMenuOpen(!isMenuOpen)}
+              className="p-2 bg-gray-50 border border-gray-100 rounded-xl text-gray-600 hover:text-red-500 transition-all focus:outline-none"
             >
-                <Clock size={14} /> রিকোয়েস্ট
+              <Menu size={20} />
             </button>
-            <button 
-                onClick={() => setActiveTab('donors')} 
-                className={`flex-1 min-w-[120px] py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
-                    activeTab === 'donors' ? 'bg-red-600 text-white shadow-md' : 'text-gray-500 hover:bg-red-50'
-                }`}
-            >
-                <UserPlus size={14} /> মেম্বার লিস্ট
-            </button>
-            {isSuperAdmin && (
-                <button 
-                    onClick={() => setActiveTab('admins')} 
-                    className={`flex-1 min-w-[120px] py-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
-                        activeTab === 'admins' ? 'bg-red-600 text-white shadow-md' : 'text-gray-500 hover:bg-red-50'
-                    }`}
+          </div>
+
+          {/* Sidebar Menu (Full Height) */}
+          <AnimatePresence>
+            {isMenuOpen && (
+              <>
+                <motion.div 
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[60]" 
+                  onClick={() => setIsMenuOpen(false)} 
+                />
+                <motion.div 
+                  initial={{ x: '100%' }}
+                  animate={{ x: 0 }}
+                  exit={{ x: '100%' }}
+                  transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+                  className="fixed right-0 top-0 bottom-0 w-[280px] bg-white shadow-2xl z-[70] flex flex-col"
                 >
-                    <ShieldCheck size={14} /> এডমিন সেটআপ
-                </button>
+                  <div className="p-6 border-b border-gray-100 flex items-center justify-between">
+                    <div>
+                      <h3 className="text-xl font-black text-gray-800">অ্যাডমিন মেনু</h3>
+                      <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-1">প্যানেল কন্ট্রোল</p>
+                    </div>
+                    <button 
+                      onClick={() => setIsMenuOpen(false)}
+                      className="p-2 bg-gray-50 border border-gray-100 rounded-xl text-gray-400 hover:text-red-500 transition-all"
+                    >
+                      <X size={20} />
+                    </button>
+                  </div>
+
+                  <div className="flex-1 overflow-y-auto py-4 px-3 flex flex-col gap-1">
+                    <button 
+                        onClick={() => { setActiveTab('donors'); setIsMenuOpen(false); }} 
+                        className={`flex items-center gap-4 px-4 py-4 rounded-2xl text-sm font-bold transition-all ${activeTab === 'donors' ? 'bg-red-50 text-red-600 shadow-sm shadow-red-100/50' : 'text-gray-700 hover:bg-gray-50'}`}
+                    >
+                        <UserPlus size={18} /> মেম্বার লিস্ট
+                    </button>
+                    <button 
+                        onClick={() => { setActiveTab('requests'); setIsMenuOpen(false); }} 
+                        className={`flex items-center gap-4 px-4 py-4 rounded-2xl text-sm font-bold transition-all ${activeTab === 'requests' ? 'bg-red-50 text-red-600 shadow-sm shadow-red-100/50' : 'text-gray-700 hover:bg-gray-50'}`}
+                    >
+                        <Clock size={18} /> রিকোয়েস্ট
+                    </button>
+                    <button 
+                        onClick={() => { setActiveTab('verifications' as any); setIsMenuOpen(false); }} 
+                        className={`flex items-center gap-4 px-4 py-4 rounded-2xl text-sm font-bold transition-all ${activeTab === ('verifications' as any) ? 'bg-red-50 text-red-600 shadow-sm shadow-red-100/50' : 'text-gray-700 hover:bg-gray-50'}`}
+                    >
+                        <ShieldCheck size={18} /> ভেরিফিকেশন ({donors.filter(d => d.verificationStatus === 'pending').length})
+                    </button>
+                    <button 
+                        onClick={() => { setActiveTab('claims'); setIsMenuOpen(false); }} 
+                        className={`flex items-center gap-4 px-4 py-4 rounded-2xl text-sm font-bold transition-all ${activeTab === 'claims' ? 'bg-red-50 text-red-600 shadow-sm shadow-red-100/50' : 'text-gray-700 hover:bg-gray-50'}`}
+                    >
+                        <UserPlus size={18} /> প্রোফাইল ক্লেইম ({claims.length})
+                    </button>
+                    <button 
+                        onClick={() => { setActiveTab('logs' as any); setIsMenuOpen(false); }} 
+                        className={`flex items-center gap-4 px-4 py-4 rounded-2xl text-sm font-bold transition-all ${activeTab === ('logs' as any) ? 'bg-red-50 text-red-600 shadow-sm shadow-red-100/50' : 'text-gray-700 hover:bg-gray-50'}`}
+                    >
+                        <History size={18} /> মার্জ লগস
+                    </button>
+                    <button 
+                        onClick={() => { setActiveTab('analytics'); setIsMenuOpen(false); }} 
+                        className={`flex items-center gap-4 px-4 py-4 rounded-2xl text-sm font-bold transition-all ${activeTab === 'analytics' ? 'bg-red-50 text-red-600 shadow-sm shadow-red-100/50' : 'text-gray-700 hover:bg-gray-50'}`}
+                    >
+                        <Clock size={18} /> এনালাইটিক্স
+                    </button>
+                    {isSuperAdmin && (
+                        <button 
+                            onClick={() => { setActiveTab('admins'); setIsMenuOpen(false); }} 
+                            className={`flex items-center gap-4 px-4 py-4 rounded-2xl text-sm font-bold transition-all ${activeTab === 'admins' ? 'bg-red-50 text-red-600 shadow-sm shadow-red-100/50' : 'text-gray-700 hover:bg-gray-50'}`}
+                        >
+                            <ShieldCheck size={18} /> এডমিন সেটআপ
+                        </button>
+                    )}
+                  </div>
+
+                  <div className="p-6 border-t border-gray-100">
+                    <button 
+                        onClick={() => { onLogout(); setIsMenuOpen(false); }} 
+                        className="w-full flex items-center justify-center gap-3 px-4 py-4 rounded-2xl text-sm font-black text-white bg-red-600 shadow-lg shadow-red-100 active:scale-95 transition-all"
+                    >
+                        <LogOut size={18} /> লগ আউট করুন
+                    </button>
+                  </div>
+                </motion.div>
+              </>
             )}
-        </nav>
+          </AnimatePresence>
+        </div>
+
+        {activeTab === ('verifications' as any) && (
+            <div className="flex flex-col gap-5">
+                <div className="px-1">
+                    <h2 className="text-xl font-black text-gray-800">ভেরিফিকেশন রিকোয়েস্ট</h2>
+                    <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-1">পেন্ডিং রিকোয়েস্টসমূহ রিভিউ করুন</p>
+                </div>
+                
+                <div className="grid grid-cols-1 gap-3">
+                    {donors.filter(d => d.verificationStatus === 'pending').length === 0 ? (
+                        <div className="bg-white p-12 rounded-3xl border border-gray-100 flex flex-col items-center justify-center text-center">
+                            <ShieldCheck size={48} className="text-gray-100 mb-4" />
+                            <p className="text-sm font-bold text-gray-400">কোনো পেন্ডিং ভেরিফিকেশন রিকোয়েস্ট নেই</p>
+                        </div>
+                    ) : (
+                        donors.filter(d => d.verificationStatus === 'pending').map(donor => (
+                            <div key={donor.uid} className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm flex flex-col sm:flex-row sm:items-center gap-4">
+                                <div className="w-14 h-14 rounded-full border-2 border-red-50 p-0.5 bg-white overflow-hidden shrink-0 shadow-sm mx-auto sm:mx-0">
+                                    <img 
+                                        src={donor.photoURL || getFacebookPhotoURL(donor.facebookURL) || undefined || 'https://via.placeholder.com/150'} 
+                                        className="w-full h-full rounded-full object-cover" 
+                                    />
+                                </div>
+                                <div className="flex-1 text-center sm:text-left">
+                                    <h3 className="font-black text-gray-900 flex items-center justify-center sm:justify-start gap-2">
+                                        {donor.name}
+                                        <span className="bg-red-50 text-red-600 text-[9px] font-black px-2 py-0.5 rounded-full border border-red-100">
+                                            {donor.bloodGroup}
+                                        </span>
+                                    </h3>
+                                    <p className="text-[10px] font-bold text-gray-400 mt-1 uppercase tracking-widest">রক্ত দিয়েছেন: <span className="text-red-600">{donor.donationCount || 0} বার</span></p>
+                                    <div className="mt-2 flex flex-wrap justify-center sm:justify-start gap-2">
+                                        <a href={`tel:${donor.phone}`} className="text-[10px] font-black text-gray-500 bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-100 flex items-center gap-1.5">
+                                            <Search size={10} /> ফোন দেখুন
+                                        </a>
+                                        {donor.facebookURL && (
+                                            <a href={donor.facebookURL} target="_blank" className="text-[10px] font-black text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100 flex items-center gap-1.5">
+                                                <ShieldCheck size={10} /> ফেসবুক প্রোফাইল
+                                            </a>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="flex gap-2 shrink-0">
+                                    <button 
+                                        onClick={async () => {
+                                            if(confirm(`${donor.name}-এর ভেরিফিকেশন একসেপ্ট করতে চান?`)) {
+                                                try {
+                                                    await updateDoc(doc(db, 'donors', donor.uid), {
+                                                        verificationStatus: 'verified',
+                                                        isVerified: true
+                                                    });
+                                                    onUpdate();
+                                                    alert('ভেরিফিকেশন সফল হয়েছে!');
+                                                } catch(e) {
+                                                    alert('ভেরিফিকেশন ব্যর্থ হয়েছে');
+                                                }
+                                            }
+                                        }}
+                                        className="flex-1 sm:flex-none bg-red-600 text-white px-6 py-2.5 rounded-2xl font-black text-xs shadow-lg shadow-red-100 active:scale-95 transition-all"
+                                    >
+                                        একসেপ্ট করুন
+                                    </button>
+                                    <button 
+                                        onClick={async () => {
+                                            if(confirm(`${donor.name}-এর ভেরিফিকেশন রিজেক্ট করতে চান?`)) {
+                                                try {
+                                                    await updateDoc(doc(db, 'donors', donor.uid), {
+                                                        verificationStatus: 'rejected',
+                                                        isVerified: false
+                                                    });
+                                                    onUpdate();
+                                                    alert('রিকোয়েস্ট রিজেক্ট করা হয়েছে');
+                                                } catch(e) {
+                                                    alert('ব্যর্থ হয়েছে');
+                                                }
+                                            }
+                                        }}
+                                        className="flex-1 sm:flex-none bg-gray-100 text-gray-500 px-6 py-2.5 rounded-2xl font-black text-xs active:scale-95 transition-all"
+                                    >
+                                        রিজেক্ট
+                                    </button>
+                                </div>
+                            </div>
+                        ))
+                    )}
+                </div>
+            </div>
+        )}
+
+        {activeTab === 'claims' && (
+            <div className="flex flex-col gap-5">
+                <div className="px-1 flex items-center justify-between">
+                    <div>
+                        <h2 className="text-xl font-black text-gray-800">প্রোফাইল ক্লেইম রিকোয়েস্ট</h2>
+                        <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-1">ইউজারদের ক্লেইম রিকোয়েস্টসমূহ রিভিউ করুন</p>
+                    </div>
+                </div>
+                
+                <div className="grid grid-cols-1 gap-4">
+                    {claims.length === 0 ? (
+                        <div className="bg-white p-12 rounded-3xl border border-gray-100 flex flex-col items-center justify-center text-center">
+                            <UserPlus size={48} className="text-gray-100 mb-4" />
+                            <p className="text-sm font-bold text-gray-400">কোনো ক্লেইম রিকোয়েস্ট নেই</p>
+                        </div>
+                    ) : (
+                        claims.map(claim => {
+                            const oldDonor = donors.find(d => d.uid === claim.oldDonorId);
+                            const newUser = donors.find(d => d.uid === claim.newUserUid);
+                            
+                            return (
+                                <div key={claim.id} className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm flex flex-col gap-4">
+                                    <div className="flex flex-col md:flex-row gap-6 items-center">
+                                        <div className="flex-1 w-full bg-red-50/50 p-4 rounded-2xl border border-red-50">
+                                            <p className="text-[10px] font-black text-red-400 uppercase mb-2">পুরাতন রক্তদাতা প্রোফাইল</p>
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 rounded-full bg-white border border-red-100 overflow-hidden shrink-0">
+                                                    <img src={oldDonor?.photoURL || 'https://via.placeholder.com/150'} className="w-full h-full object-cover" />
+                                                </div>
+                                                <div>
+                                                    <p className="font-bold text-gray-900 text-sm">{oldDonor?.name || claim.oldDonorName || 'অজ্ঞাত'}</p>
+                                                    <p className="text-[10px] text-gray-500">{oldDonor?.phone || 'ফোন নেই'}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        
+                                        <div className="bg-gray-100 p-2 rounded-full hidden md:block">
+                                            <ArrowLeft className="text-gray-400 rotate-180" size={16} />
+                                        </div>
+
+                                        <div className="flex-1 w-full bg-emerald-50/50 p-4 rounded-2xl border border-emerald-50">
+                                            <p className="text-[10px] font-black text-emerald-400 uppercase mb-2">ক্লেইমকারী ইউজার (নতুন)</p>
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-10 h-10 rounded-full bg-white border border-emerald-100 overflow-hidden shrink-0">
+                                                    <img src={newUser?.photoURL || 'https://via.placeholder.com/150'} className="w-full h-full object-cover" />
+                                                </div>
+                                                <div>
+                                                    <p className="font-bold text-gray-900 text-sm">{newUser?.name || claim.newUserName || 'অজ্ঞাত'}</p>
+                                                    <p className="text-[10px] text-gray-500">{newUser?.email || claim.newUserEmail || 'ইমেইল নেই'}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div className="flex flex-col gap-2">
+                                        <p className="text-xs text-gray-600 bg-gray-50 p-3 rounded-xl italic">
+                                            "এই ইউজার দাবি করছেন যে উপরের রক্তদাতা প্রোফাইলটি আসলে তার। আপনি মার্জ করলে সকল তথ্য নতুন ইউজারের একাউন্টে চলে যাবে।"
+                                        </p>
+                                        <div className="flex gap-2 mt-2">
+                                            <button 
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setSelectedClaim(claim);
+                                                }}
+                                                className="flex-1 bg-red-600 text-white py-3 rounded-2xl font-black text-xs shadow-lg shadow-red-100 active:scale-95 transition-all"
+                                            >
+                                                তথ্য যাচাই ও মার্জ করুন
+                                            </button>
+                                            <button 
+                                                onClick={async (e) => {
+                                                    e.stopPropagation();
+                                                    if(confirm('এই ক্লেইম রিকোয়েস্টটি ডিলিট করতে চান?')) {
+                                                        await deleteDoc(doc(db, 'claims', claim.id!));
+                                                    }
+                                                }}
+                                                className="px-6 bg-gray-100 text-gray-500 py-3 rounded-2xl font-black text-xs active:scale-95 transition-all"
+                                            >
+                                                ডিলিট
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })
+                    )}
+                </div>
+            </div>
+        )}
+        {activeTab === 'analytics' && (
+            <div className="flex flex-col gap-6 animate-in fade-in duration-500">
+                <div className="px-1">
+                    <h2 className="text-xl font-black text-gray-800">এডমিন এনালাইটিক্স</h2>
+                    <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-1">ডোনেশন ও রিকোয়েস্ট পরিসংখ্যান</p>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {/* Monthly Trends */}
+                    <div className="bg-white p-6 rounded-[32px] border border-gray-100 shadow-sm flex flex-col gap-4">
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-sm font-black text-gray-800">রিকোয়েস্ট ট্রেন্ড (গত ৬ মাস)</h3>
+                            <div className="flex items-center gap-3">
+                                <div className="flex items-center gap-1.5">
+                                    <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                                    <span className="text-[9px] font-bold text-gray-400 uppercase">মোট</span>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                    <div className="w-2 h-2 bg-emerald-500 rounded-full"></div>
+                                    <span className="text-[9px] font-bold text-gray-400 uppercase">সফল</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="h-[250px] w-full">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <AreaChart data={last6Months}>
+                                    <defs>
+                                        <linearGradient id="colorReq" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor="#ef4444" stopOpacity={0.1}/>
+                                            <stop offset="95%" stopColor="#ef4444" stopOpacity={0}/>
+                                        </linearGradient>
+                                        <linearGradient id="colorComp" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="5%" stopColor="#10b981" stopOpacity={0.1}/>
+                                            <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                                        </linearGradient>
+                                    </defs>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                                    <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 'bold', fill: '#94a3b8'}} />
+                                    <YAxis axisLine={false} tickLine={false} tick={{fontSize: 10, fontWeight: 'bold', fill: '#94a3b8'}} />
+                                    <Tooltip 
+                                        contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', fontSize: '12px' }}
+                                    />
+                                    <Area type="monotone" dataKey="requests" stroke="#ef4444" strokeWidth={3} fillOpacity={1} fill="url(#colorReq)" />
+                                    <Area type="monotone" dataKey="completed" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorComp)" />
+                                </AreaChart>
+                            </ResponsiveContainer>
+                        </div>
+                    </div>
+
+                    {/* Blood Group Distribution */}
+                    <div className="bg-white p-6 rounded-[32px] border border-gray-100 shadow-sm flex flex-col gap-4">
+                        <h3 className="text-sm font-black text-gray-800">রক্তের গ্রুপ ডিস্ট্রিবিউশন</h3>
+                        <div className="h-[250px] w-full flex flex-col sm:flex-row items-center gap-4">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <PieChart>
+                                    <Pie
+                                        data={bloodGroupData}
+                                        innerRadius={60}
+                                        outerRadius={80}
+                                        paddingAngle={5}
+                                        dataKey="value"
+                                    >
+                                        {bloodGroupData.map((entry, index) => (
+                                            <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+                                        ))}
+                                    </Pie>
+                                    <Tooltip 
+                                        contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', fontSize: '12px' }}
+                                    />
+                                </PieChart>
+                            </ResponsiveContainer>
+                            <div className="grid grid-cols-2 gap-x-6 gap-y-2 shrink-0">
+                                {bloodGroupData.map((entry, index) => (
+                                    <div key={entry.name} className="flex items-center gap-2">
+                                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: CHART_COLORS[index % CHART_COLORS.length] }}></div>
+                                        <span className="text-[10px] font-black text-gray-600">{entry.name}: <span className="text-gray-400">{entry.value}</span></span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Summary Cards */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    {[
+                        { label: 'মোট মেম্বার', value: donors.length, icon: UserPlus, color: 'text-blue-600', bg: 'bg-blue-50' },
+                        { label: 'সক্রিয় রিকোয়েস্ট', value: bloodRequests.filter(r => r.status !== 'Completed').length, icon: Droplet, color: 'text-red-600', bg: 'bg-red-50' },
+                        { label: 'ভেরিফাইড মেম্বার', value: donors.filter(d => d.isVerified).length, icon: ShieldCheck, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+                        { label: 'মোট সম্পন্ন', value: bloodRequests.filter(r => r.status === 'Completed').length, icon: CheckCircle2, color: 'text-purple-600', bg: 'bg-purple-50' }
+                    ].map((stat, i) => (
+                        <div key={i} className="bg-white p-5 rounded-[28px] border border-gray-100 shadow-sm flex flex-col gap-2 items-center text-center">
+                            <div className={`p-3 ${stat.bg} ${stat.color} rounded-2xl`}>
+                                <stat.icon size={20} />
+                            </div>
+                            <div>
+                                <p className="text-2xl font-black text-gray-900 leading-none">{stat.value}</p>
+                                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">{stat.label}</p>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        )}
 
         {activeTab === 'donors' && (
             <div className="flex flex-col gap-5">
@@ -252,6 +1051,363 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                         />
                         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
                     </div>
+                    
+                    <div className="flex justify-start items-center gap-2">
+                        <button 
+                            onClick={() => setShowAddDonorForm(!showAddDonorForm)}
+                            className="text-xs bg-red-600 hover:bg-red-700 text-white font-black py-2.5 px-4 rounded-xl flex items-center gap-1.5 transition-all shadow-md shadow-red-50"
+                        >
+                            <UserPlus size={14} />
+                            {showAddDonorForm ? 'নতুন রক্তদাতা ফর্ম বন্ধ করুন' : 'নতুন রক্তদাতা যোগ করুন'}
+                        </button>
+                        <button 
+                            onClick={handleExportDonorsPDF}
+                            className="text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-black py-2.5 px-4 rounded-xl flex items-center gap-1.5 transition-all shadow-md shadow-indigo-50"
+                        >
+                            <Download size={14} />
+                            পিডিএফ ডাউনলোড
+                        </button>
+                    </div>
+
+                    {showAddDonorForm && (
+                        <div className="bg-white p-5 rounded-3xl border-2 border-red-100 shadow-lg flex flex-col gap-3 animate-in fade-in slide-in-from-top-4 duration-300">
+                            <div>
+                                <h4 className="font-bold text-red-600 text-sm">নতুন রক্তদাতার তথ্য যোগ করুন</h4>
+                                <p className="text-[10px] text-gray-500 font-bold mt-0.5">কোন তথ্য দেওয়ার আবশ্যকতা নেই, আপনি যে কোনো তথ্য ফাঁকা রাখতে পারেন।</p>
+                                <button 
+                                    onClick={async () => {
+                                        const contacts = await selectMultipleContacts();
+                                        if (contacts && contacts.length > 0) {
+                                            if (contacts.length === 1) {
+                                                setNewDonorData(prev => ({
+                                                    ...prev,
+                                                    name: contacts[0].name,
+                                                    phone: contacts[0].phone,
+                                                    photoURL: contacts[0].icon || prev.photoURL
+                                                }));
+                                            } else {
+                                                setPickedContacts(contacts);
+                                                setShowContactPicker(true);
+                                            }
+                                        }
+                                    }}
+                                    className="mt-2 text-[10px] bg-emerald-50 text-emerald-600 border border-emerald-100 py-1.5 px-3 rounded-xl font-black flex items-center gap-1.5 transition-all hover:bg-emerald-100"
+                                >
+                                    <Contact size={12} /> ফোন বুক থেকে তথ্য নিন
+                                </button>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <input 
+                                    value={newDonorData.name || ''} 
+                                    onChange={e => setNewDonorData({...newDonorData, name: e.target.value})}
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                    placeholder="রক্তদাতার নাম (ঐচ্ছিক)"
+                                />
+                                <input 
+                                    value={newDonorData.phone || ''} 
+                                    onChange={e => setNewDonorData({...newDonorData, phone: e.target.value})}
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                    placeholder="ফোন নম্বর (ঐচ্ছিক)"
+                                />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <input 
+                                    value={newDonorData.email || ''} 
+                                    onChange={e => setNewDonorData({...newDonorData, email: e.target.value})}
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                    placeholder="ইমেইল (ঐচ্ছিক)"
+                                />
+                                <input 
+                                    value={newDonorData.secondaryPhone || ''} 
+                                    onChange={e => setNewDonorData({...newDonorData, secondaryPhone: e.target.value})}
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                    placeholder="বিকল্প ফোন (ঐচ্ছিক)"
+                                />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <input 
+                                    value={newDonorData.whatsapp || ''} 
+                                    onChange={e => setNewDonorData({...newDonorData, whatsapp: e.target.value})}
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                    placeholder="হোয়াটসঅ্যাপ (ঐচ্ছিক)"
+                                />
+                                <input 
+                                    value={newDonorData.imo || ''} 
+                                    onChange={e => setNewDonorData({...newDonorData, imo: e.target.value})}
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                    placeholder="ইমু (ঐচ্ছিক)"
+                                />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-1 gap-2">
+                                <input 
+                                    value={newDonorData.facebookURL || ''} 
+                                    onChange={e => setNewDonorData({...newDonorData, facebookURL: e.target.value})}
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                    placeholder="ফেসবুক প্রোফাইল লিংক (ঐচ্ছিক)"
+                                />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-1 gap-2">
+                                <input 
+                                    value={newDonorData.photoURL || ''} 
+                                    onChange={e => setNewDonorData({...newDonorData, photoURL: e.target.value})}
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                    placeholder="প্রোফাইল ছবির লিংক (ঐচ্ছিক)"
+                                />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div className="flex flex-col gap-1">
+                                    <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tighter">অথবা ছবি আপলোড করুন</label>
+                                    <input 
+                                        type="file" 
+                                        accept="image/*" 
+                                        onChange={(e) => {
+                                            const file = e.target.files?.[0];
+                                            if (file) {
+                                                const reader = new FileReader();
+                                                reader.onloadend = async () => {
+                                                    try {
+                                                        const compressed = await compressImage(reader.result as string);
+                                                        setNewDonorData({...newDonorData, photoURL: compressed});
+                                                    } catch (err) {
+                                                        console.error('Image compression failed', err);
+                                                        setNewDonorData({...newDonorData, photoURL: reader.result as string});
+                                                    }
+                                                };
+                                                reader.readAsDataURL(file);
+                                            }
+                                        }}
+                                        className="p-2 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                    />
+                                </div>
+                                {(() => {
+                                    const adminNewDonorPreviewURL = newDonorData.photoURL?.trim() || getFacebookPhotoURL(newDonorData.facebookURL);
+                                    return (
+                                        <div className="flex items-center gap-3 bg-red-50/40 p-2.5 rounded-xl border border-red-100/50">
+                                            <div className="w-12 h-12 rounded-full border border-red-200 p-0.5 bg-white overflow-hidden shrink-0 shadow-sm">
+                                                {!!adminNewDonorPreviewURL ? (
+                                                    <img src={adminNewDonorPreviewURL} alt="Preview" className="w-full h-full rounded-full object-cover" referrerPolicy="no-referrer" />
+                                                ) : (
+                                                    <div className="w-full h-full rounded-full bg-red-50 flex items-center justify-center text-red-500 font-bold text-base">
+                                                        {(newDonorData.name || '?').charAt(0)}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <p className="text-[11px] font-bold text-gray-700 leading-tight">ছবি প্রিভিউ</p>
+                                                <p className="text-[9px] text-gray-500 truncate font-medium">
+                                                    {adminNewDonorPreviewURL ? 'সফল' : 'নেই'}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-1 gap-2">
+                                <input 
+                                    value={newDonorData.coverURL || ''} 
+                                    onChange={e => setNewDonorData({...newDonorData, coverURL: e.target.value})}
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                    placeholder="কভার ফটোর লিংক (ঐচ্ছিক)"
+                                />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div className="flex flex-col gap-1">
+                                    <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tighter">অথবা কভার ফটো আপলোড করুন</label>
+                                    <input 
+                                        type="file" 
+                                        accept="image/*" 
+                                        onChange={(e) => {
+                                            const file = e.target.files?.[0];
+                                            if (file) {
+                                                const reader = new FileReader();
+                                                reader.onloadend = async () => {
+                                                    try {
+                                                        const compressed = await compressImage(reader.result as string);
+                                                        setNewDonorData({...newDonorData, coverURL: compressed});
+                                                    } catch (err) {
+                                                        console.error('Image compression failed', err);
+                                                        setNewDonorData({...newDonorData, coverURL: reader.result as string});
+                                                    }
+                                                };
+                                                reader.readAsDataURL(file);
+                                            }
+                                        }}
+                                        className="p-2 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                    />
+                                </div>
+                                {(() => {
+                                    const adminNewCoverPreviewURL = newDonorData.coverURL?.trim();
+                                    return (
+                                        <div className="flex items-center gap-3 bg-red-50/40 p-2.5 rounded-xl border border-red-100/50">
+                                            <div className="w-12 h-12 rounded-lg border border-red-200 p-0.5 bg-white overflow-hidden shrink-0 shadow-sm">
+                                                {!!adminNewCoverPreviewURL ? (
+                                                    <img src={adminNewCoverPreviewURL} alt="Cover Preview" className="w-full h-full rounded-lg object-cover" referrerPolicy="no-referrer" />
+                                                ) : (
+                                                    <div className="w-full h-full rounded-lg bg-red-50 flex items-center justify-center text-red-500 font-bold text-base">
+                                                        C
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <p className="text-[11px] font-bold text-gray-700 leading-tight">কভার ফটো প্রিভিউ</p>
+                                                <p className="text-[9px] text-gray-500 truncate font-medium">
+                                                    {adminNewCoverPreviewURL ? 'সফল' : 'নেই'}
+                                                </p>
+                                            </div>
+                                        </div>
+                                    );
+                                })()}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div className="flex flex-col gap-1">
+                                    <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tighter">রক্তের গ্রুপ</label>
+                                    <CustomSelect 
+                                        label="রক্তের গ্রুপ"
+                                        value={newDonorData.bloodGroup || ''}
+                                        options={BLOOD_GROUPS}
+                                        onChange={val => setNewDonorData({...newDonorData, bloodGroup: val})}
+                                        placeholder="রক্তের গ্রুপ"
+                                    />
+                                </div>
+                                <div className="flex flex-col gap-1">
+                                    <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tighter">সর্বশেষ রক্তদান</label>
+                                    <input 
+                                        type="date"
+                                        value={newDonorData.lastDonationDate || ''} 
+                                        onChange={e => setNewDonorData({...newDonorData, lastDonationDate: e.target.value})}
+                                        className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                    />
+                                </div>
+                            </div>
+                            <div className="flex flex-col gap-1.5 mt-1 border border-gray-100 p-3 rounded-2xl bg-gray-50/50">
+                                <label className="text-[11px] font-bold text-gray-700 ml-1">ম্যাপ থেকে লোকেশন নির্বাচন করুন (অটো-সিলেক্ট)</label>
+                                <div className="h-56 w-full rounded-xl overflow-hidden border border-gray-200">
+                                    <LocationPickerMap 
+                                        value={newDonorData.location || null} 
+                                        onChange={(loc) => {
+                                            if (loc) {
+                                                const autoLoc = getClosestMuktagachaLocation(loc.lat, loc.lng);
+                                                setNewDonorData({
+                                                    ...newDonorData,
+                                                    location: { lat: loc.lat, lng: loc.lng },
+                                                    ...autoLoc
+                                                });
+                                            } else {
+                                                setNewDonorData({
+                                                    ...newDonorData,
+                                                    location: undefined,
+                                                    division: '',
+                                                    district: '',
+                                                    upazila: '',
+                                                    union: '',
+                                                    area: ''
+                                                });
+                                            }
+                                        }} 
+                                    />
+                                </div>
+                                <span className="text-[10px] text-gray-400 font-medium ml-1">ম্যাপে ক্লিক করলে ময়মনসিংহ, মুক্তাগাছার বিভাগ, জেলা, উপজেলা, ইউনিয়ন এবং গ্রাম স্বয়ংক্রিয়ভাবে নিচে সিলেক্ট হয়ে যাবে।</span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <CustomSelect 
+                                    label="বিভাগ"
+                                    value={newDonorData.division || ''}
+                                    options={Object.keys(LOCATIONS)}
+                                    onChange={val => setNewDonorData({...newDonorData, division: val, district: '', upazila: '', union: '', area: ''})}
+                                    placeholder="বিভাগ"
+                                />
+                                <CustomSelect 
+                                    label="জেলা"
+                                    value={newDonorData.district || ''}
+                                    options={newDonorData.division ? LOCATIONS[newDonorData.division as keyof typeof LOCATIONS] : []}
+                                    onChange={val => setNewDonorData({...newDonorData, district: val, upazila: '', union: '', area: ''})}
+                                    placeholder="জেলা"
+                                />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <CustomSelect 
+                                     label="উপজেলা"
+                                     value={newDonorData.upazila || ''} 
+                                     options={newDonorData.district ? (UPAZILAS[newDonorData.district] || []) : []}
+                                     onChange={val => setNewDonorData({...newDonorData, upazila: val, union: '', area: ''})}
+                                     placeholder="উপজেলা"
+                                />
+                                {newDonorData.upazila && UNIONS[newDonorData.upazila] ? (
+                                    <CustomSelect 
+                                         label="ইউনিয়ন/এলাকা"
+                                         value={newDonorData.union || ''} 
+                                         options={UNIONS[newDonorData.upazila]}
+                                         onChange={val => setNewDonorData({...newDonorData, union: val, area: ''})}
+                                         placeholder="ইউনিয়ন নির্বাচন করুন"
+                                    />
+                                ) : (
+                                    <input 
+                                         value={newDonorData.union || ''} 
+                                         onChange={e => setNewDonorData({...newDonorData, union: e.target.value})}
+                                         className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                         placeholder="ইউনিয়ন"
+                                    />
+                                )}
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-1 gap-2">
+                                {newDonorData.upazila === "মুক্তাগাছা" && newDonorData.union && MUKTAGACHA_DATA[newDonorData.union as keyof typeof MUKTAGACHA_DATA] ? (
+                                    <CustomSelect 
+                                        label="এলাকা"
+                                        value={newDonorData.area || ''}
+                                        options={MUKTAGACHA_DATA[newDonorData.union as keyof typeof MUKTAGACHA_DATA]}
+                                        onChange={val => setNewDonorData({...newDonorData, area: val})}
+                                        placeholder="এলাকা"
+                                    />
+                                ) : (
+                                    <input 
+                                        value={newDonorData.area || ''} 
+                                        onChange={e => setNewDonorData({...newDonorData, area: e.target.value})}
+                                        className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                        placeholder="এলাকা/গ্রাম" 
+                                    />
+                                )}
+                            </div>
+                            <div className="flex gap-2 mt-2">
+                                {saveSuccess ? (
+                                    <div className="flex-1 bg-emerald-50 border border-emerald-200 text-emerald-600 py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 animate-in zoom-in-95 duration-300">
+                                        <CheckCircle2 size={16} /> সফলভাবে সেভ করা হয়েছে!
+                                    </div>
+                                ) : (
+                                    <>
+                                        <button 
+                                            onClick={handleAddDonorByAdmin}
+                                            disabled={loading}
+                                            className="flex-1 bg-red-600 text-white py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-red-100 active:scale-95 transition-all"
+                                        >
+                                            <Save size={16} /> {loading ? 'যোগ হচ্ছে...' : 'রক্তদাতা হিসেবে সংরক্ষণ করুন'}
+                                        </button>
+                                        <button 
+                                            onClick={() => {
+                                                setShowAddDonorForm(false);
+                                                setNewDonorData({
+                                                    name: '',
+                                                    phone: '',
+                                                    email: '',
+                                                    facebookURL: '',
+                                                    photoURL: '',
+                                                    bloodGroup: '',
+                                                    division: '',
+                                                    district: '',
+                                                    upazila: '',
+                                                    union: '',
+                                                    area: '',
+                                                    lastDonationDate: '',
+                                                });
+                                            }}
+                                            className="px-6 bg-gray-100 text-gray-500 py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 active:scale-95 transition-all"
+                                        >
+                                            <X size={16} /> বাতিল
+                                        </button>
+                                    </>
+                                )}
+                            </div>
+                        </div>
+                    )}
                 </div>
 
                 <div className="grid grid-cols-1 gap-3">
@@ -273,6 +1429,8 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                                             className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
                                             placeholder="ফোন"
                                         />
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <input 
                                             value={editDonorData.email || ''} 
                                             onChange={e => setEditDonorData({...editDonorData, email: e.target.value})}
@@ -280,11 +1438,143 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                                             placeholder="ইমেইল"
                                         />
                                         <input 
+                                            value={editDonorData.secondaryPhone || ''} 
+                                            onChange={e => setEditDonorData({...editDonorData, secondaryPhone: e.target.value})}
+                                            className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                            placeholder="বিকল্প ফোন"
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <input 
+                                            value={editDonorData.whatsapp || ''} 
+                                            onChange={e => setEditDonorData({...editDonorData, whatsapp: e.target.value})}
+                                            className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                            placeholder="হোয়াটসঅ্যাপ"
+                                        />
+                                        <input 
+                                            value={editDonorData.imo || ''} 
+                                            onChange={e => setEditDonorData({...editDonorData, imo: e.target.value})}
+                                            className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                            placeholder="ইমু"
+                                        />
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-1 gap-2">
+                                        <input 
                                             value={editDonorData.facebookURL || ''} 
                                             onChange={e => setEditDonorData({...editDonorData, facebookURL: e.target.value})}
                                             className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
-                                            placeholder="ফেসবুক লিংক"
+                                            placeholder="ফেসবুক প্রোফাইল লিংক"
                                         />
+                                    </div>
+                                    <input 
+                                        value={editDonorData.photoURL || ''} 
+                                        onChange={e => setEditDonorData({...editDonorData, photoURL: e.target.value})}
+                                        className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                        placeholder="প্রোফাইল ছবির লিংক"
+                                    />
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div className="flex flex-col gap-1">
+                                            <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tighter">অথবা ছবি আপলোড করুন</label>
+                                            <input 
+                                                type="file" 
+                                                accept="image/*" 
+                                                onChange={(e) => {
+                                                    const file = e.target.files?.[0];
+                                                    if (file) {
+                                                        const reader = new FileReader();
+                                                        reader.onloadend = async () => {
+                                                            try {
+                                                                const compressed = await compressImage(reader.result as string);
+                                                                setEditDonorData({...editDonorData, photoURL: compressed});
+                                                            } catch (err) {
+                                                                console.error('Image compression failed', err);
+                                                                setEditDonorData({...editDonorData, photoURL: reader.result as string});
+                                                            }
+                                                        };
+                                                        reader.readAsDataURL(file);
+                                                    }
+                                                }}
+                                                className="p-2 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                            />
+                                        </div>
+                                        {(() => {
+                                            const adminEditDonorPreviewURL = editDonorData.photoURL?.trim() || getFacebookPhotoURL(editDonorData.facebookURL);
+                                            return (
+                                                <div className="flex items-center gap-3 bg-red-50/40 p-2.5 rounded-xl border border-red-100/50">
+                                                    <div className="w-12 h-12 rounded-full border border-red-200 p-0.5 bg-white overflow-hidden shrink-0 shadow-sm">
+                                                        {!!adminEditDonorPreviewURL ? (
+                                                            <img src={adminEditDonorPreviewURL} alt="Preview" className="w-full h-full rounded-full object-cover" referrerPolicy="no-referrer" />
+                                                        ) : (
+                                                            <div className="w-full h-full rounded-full bg-red-50 flex items-center justify-center text-red-500 font-bold text-base">
+                                                                {(editDonorData.name || '?').charAt(0)}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex-1 min-w-0">
+                                                        <p className="text-[11px] font-bold text-gray-700 leading-tight">ছবি প্রিভিউ</p>
+                                                        <p className="text-[9px] text-gray-500 truncate font-medium">
+                                                            {adminEditDonorPreviewURL ? 'সফল' : 'নেই'}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
+                                    </div>
+                                    <input 
+                                        value={editDonorData.coverURL || ''} 
+                                        onChange={e => setEditDonorData({...editDonorData, coverURL: e.target.value})}
+                                        className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                        placeholder="কভার ফটোর লিংক"
+                                    />
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <div className="flex flex-col gap-1">
+                                            <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tighter">অথবা কভার ফটো আপলোড করুন</label>
+                                            <input 
+                                                type="file" 
+                                                accept="image/*" 
+                                                onChange={(e) => {
+                                                    const file = e.target.files?.[0];
+                                                    if (file) {
+                                                        const reader = new FileReader();
+                                                        reader.onloadend = async () => {
+                                                            try {
+                                                                const compressed = await compressImage(reader.result as string);
+                                                                setEditDonorData({...editDonorData, coverURL: compressed});
+                                                            } catch (err) {
+                                                                console.error('Image compression failed', err);
+                                                                setEditDonorData({...editDonorData, coverURL: reader.result as string});
+                                                            }
+                                                        };
+                                                        reader.readAsDataURL(file);
+                                                    }
+                                                }}
+                                                className="p-2 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500"
+                                            />
+                                        </div>
+                                        {(() => {
+                                            const adminEditCoverPreviewURL = editDonorData.coverURL?.trim();
+                                            return (
+                                                <div className="flex items-center gap-3 bg-red-50/40 p-2.5 rounded-xl border border-red-100/50">
+                                                    <div className="w-12 h-12 rounded-lg border border-red-200 p-0.5 bg-white overflow-hidden shrink-0 shadow-sm">
+                                                        {!!adminEditCoverPreviewURL ? (
+                                                            <img src={adminEditCoverPreviewURL} alt="Cover Preview" className="w-full h-full rounded-lg object-cover" referrerPolicy="no-referrer" />
+                                                        ) : (
+                                                            <div className="w-full h-full rounded-lg bg-red-50 flex items-center justify-center text-red-500 font-bold text-base">
+                                                                C
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <div className="flex-1 min-w-0">
+                                                        <p className="text-[11px] font-bold text-gray-700 leading-tight">কভার ফটো প্রিভিউ</p>
+                                                        <p className="text-[9px] text-gray-500 truncate font-medium">
+                                                            {adminEditCoverPreviewURL ? 'সফল' : 'নেই'}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })()}
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <div className="flex flex-col gap-1">
                                             <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tighter">রক্তের গ্রুপ</label>
                                             <CustomSelect 
@@ -305,19 +1595,48 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                                             />
                                         </div>
                                     </div>
+                                    <div className="flex flex-col gap-1.5 mt-1 border border-gray-100 p-3 rounded-2xl bg-gray-50/50">
+                                        <label className="text-[11px] font-bold text-gray-700 ml-1">ম্যাপ থেকে লোকেশন নির্বাচন করুন (অটো-সিলেক্ট)</label>
+                                        <div className="h-56 w-full rounded-xl overflow-hidden border border-gray-200">
+                                            <LocationPickerMap 
+                                                value={editDonorData.location || null} 
+                                                onChange={(loc) => {
+                                                    if (loc) {
+                                                        const autoLoc = getClosestMuktagachaLocation(loc.lat, loc.lng);
+                                                        setEditDonorData({
+                                                            ...editDonorData,
+                                                            location: { lat: loc.lat, lng: loc.lng },
+                                                            ...autoLoc
+                                                        });
+                                                    } else {
+                                                        setEditDonorData({
+                                                            ...editDonorData,
+                                                            location: undefined,
+                                                            division: '',
+                                                            district: '',
+                                                            upazila: '',
+                                                            union: '',
+                                                            area: ''
+                                                        });
+                                                    }
+                                                }} 
+                                            />
+                                        </div>
+                                        <span className="text-[10px] text-gray-400 font-medium ml-1">ম্যাপে ক্লিক করলে ময়মনসিংহ, মুক্তাগাছার বিভাগ, জেলা, উপজেলা, ইউনিয়ন এবং গ্রাম স্বয়ংক্রিয়ভাবে নিচে সিলেক্ট হয়ে যাবে।</span>
+                                    </div>
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <CustomSelect 
                                             label="বিভাগ"
                                             value={editDonorData.division || ''}
                                             options={Object.keys(LOCATIONS)}
-                                            onChange={val => setEditDonorData({...editDonorData, division: val, district: ''})}
+                                            onChange={val => setEditDonorData({...editDonorData, division: val, district: '', upazila: '', union: '', area: ''})}
                                             placeholder="বিভাগ"
                                         />
                                         <CustomSelect 
                                             label="জেলা"
                                             value={editDonorData.district || ''}
                                             options={editDonorData.division ? LOCATIONS[editDonorData.division as keyof typeof LOCATIONS] : []}
-                                            onChange={val => setEditDonorData({...editDonorData, district: val})}
+                                            onChange={val => setEditDonorData({...editDonorData, district: val, upazila: '', union: '', area: ''})}
                                             placeholder="জেলা"
                                         />
                                     </div>
@@ -381,57 +1700,81 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                                     </div>
                                 </div>
                             ) : (
-                                <div className="flex justify-between items-center group">
-                                    <div className="flex gap-4 items-center">
-                                        <div className="shrink-0 relative flex flex-col items-center">
-                                            <div className="w-14 h-14 rounded-full border-2 border-red-600 p-0.5 bg-white overflow-hidden shadow-sm">
-                                                {donor.photoURL ? (
-                                                    <img src={donor.photoURL} alt={donor.name} className="w-full h-full rounded-full object-cover" />
+                                <div className="relative flex items-center group gap-4 w-full pr-16 min-h-[72px]">
+                                    {/* Left: Avatar/Photo centered vertically */}
+                                    <div className="shrink-0 relative">
+                                        <div className="w-14 h-14 rounded-full border-2 border-red-600 p-0.5 bg-white overflow-hidden shadow-sm flex items-center justify-center">
+                                            {(() => {
+                                                const donorPhoto = donor.photoURL || getFacebookPhotoURL(donor.facebookURL);
+                                                return !!donorPhoto ? (
+                                                    <img src={donorPhoto} alt={donor.name} className="w-full h-full rounded-full object-cover" referrerPolicy="no-referrer" />
                                                 ) : (
                                                     <div className="w-full h-full rounded-full bg-red-50 flex items-center justify-center text-red-600 font-black text-xl">
                                                         {(donor.name || '?').charAt(0)}
                                                     </div>
-                                                )}
-                                            </div>
-                                            <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 bg-white px-3 py-1 rounded-full shadow-lg border border-red-50 flex items-center justify-center z-10 min-w-[36px]">
-                                                <span className="text-[12px] font-black text-red-600 leading-none">{donor.bloodGroup || '?'}</span>
-                                            </div>
+                                                );
+                                            })()}
                                         </div>
-                                        <div className="min-w-0">
-                                            <h4 className="font-bold text-gray-900 leading-tight truncate">{donor.name || 'অজ্ঞাত সদস্য'}</h4>
-                                            <p className="text-[11px] text-gray-500 font-medium truncate">
-                                                📞 <a href={`tel:${donor.phone}`} className="hover:underline">{donor.phone || 'নম্বর নেই'}</a>
-                                            </p>
-                                            <p className="text-[10px] text-red-600 font-bold uppercase tracking-tighter truncate">
-                                                {donor.area || 'এলাকা নেই'}, {donor.union || 'ইউনিয়ন নেই'}
-                                                {(donor.upazila || donor.district) && (
-                                                  <>
-                                                    {donor.upazila && `, ${donor.upazila}`}
-                                                    {donor.district && `, ${donor.district}`}
-                                                  </>
-                                                )}
-                                            </p>
+                                        <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-white px-2 py-0.5 rounded-full shadow-md border border-red-50 flex items-center justify-center z-10 min-w-[32px]">
+                                            <span className="text-[10px] sm:text-[11px] font-black text-red-600 leading-none">{donor.bloodGroup || '?'}</span>
                                         </div>
                                     </div>
-                                        <div className="flex gap-1">
-                                            <button 
-                                                onClick={() => {
-                                                    setEditingDonorId(donor.uid);
-                                                    setEditDonorData(donor);
-                                                }} 
-                                                className="p-2.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
-                                                title="এডিট করুন"
-                                            >
-                                                <Edit2 size={18} />
-                                            </button>
-                                            <button 
-                                                onClick={() => handleDeleteDonor(donor.id || donor.uid)}
-                                                className="p-2.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-xl transition-all"
-                                                title="মুছে ফেলুন"
-                                            >
-                                                <Trash2 size={18} />
-                                            </button>
-                                        </div>
+
+                                    {/* Right: Details (Name, Phone, Address) */}
+                                    <div className="min-w-0 flex-1 py-1">
+                                        <h4 className="font-bold text-gray-900 text-sm sm:text-base leading-tight truncate">{donor.name || 'অজ্ঞাত সদস্য'}</h4>
+                                        <p className="text-[11px] sm:text-xs text-gray-500 font-semibold truncate mt-1 flex items-center gap-1">
+                                            <span>📞</span> <a href={`tel:${donor.phone}`} className="hover:underline text-gray-700">{donor.phone || 'নম্বর নেই'}</a>
+                                        </p>
+                                        <p className="text-[10px] sm:text-[11px] text-red-600 font-bold uppercase tracking-tighter truncate mt-1 flex items-center gap-1">
+                                            <span>📍</span> {donor.area || 'এলাকা নেই'}, {donor.union || 'ইউনিয়ন নেই'}
+                                            {(donor.upazila || donor.district) && (
+                                              <>
+                                                {donor.upazila && `, ${donor.upazila}`}
+                                                {donor.district && `, ${donor.district}`}
+                                              </>
+                                            )}
+                                        </p>
+                                    </div>
+
+                                    {/* Top Right: Action Buttons */}
+                                    <div className="absolute top-0 right-0 flex gap-1 bg-white/80 backdrop-blur-xs rounded-bl-xl pl-1 pb-1">
+                                        <button 
+                                            onClick={async () => {
+                                                try {
+                                                    const isNowVerified = !donor.isVerified;
+                                                    const docRef = doc(db, 'donors', donor.uid);
+                                                    await updateDoc(docRef, {
+                                                        isVerified: isNowVerified,
+                                                        verificationStatus: isNowVerified ? 'verified' : 'none'
+                                                    });
+                                                    onUpdate();
+                                                } catch (err: any) {
+                                                    alert('ভেরিফিকেশন পরিবর্তন ব্যর্থ হয়েছে: ' + err.message);
+                                                }
+                                            }}
+                                            className={`p-1.5 sm:p-2 rounded-xl transition-all ${donor.isVerified ? 'text-blue-500 hover:bg-blue-50' : 'text-gray-400 hover:text-blue-500'}`}
+                                            title={donor.isVerified ? "ভেরিফিকেশন বাতিল করুন" : "ভেরিফাই করুন (Verify)"}
+                                        >
+                                            <ShieldCheck size={18} className={donor.isVerified ? "fill-blue-500 text-blue-500" : ""} />
+                                        </button>
+                                        <button 
+                                            onClick={() => {
+                                                setEditingDonorId(donor.uid);
+                                                setEditDonorData(donor);
+                                            }}                                                 className="p-1.5 sm:p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
+                                            title="এডিট করুন"
+                                        >
+                                            <Edit2 size={18} />
+                                        </button>
+                                        <button 
+                                            onClick={() => handleDeleteDonor(donor.id || donor.uid)}
+                                            className="p-1.5 sm:p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-xl transition-all"
+                                            title="মুছে ফেলুন"
+                                        >
+                                            <Trash2 size={18} />
+                                        </button>
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -582,8 +1925,8 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                                 </div>
                             ) : (
                                 <>
-                                    <div className="flex justify-between items-start mb-3">
-                                        <div className="flex flex-col gap-0.5">
+                                    <div className="flex flex-col-reverse sm:flex-row justify-between items-end sm:items-start mb-3 gap-3 w-full">
+                                        <div className="flex flex-col gap-0.5 self-start sm:self-auto w-full">
                                             <div className="flex items-center gap-2">
                                                 <h4 className="font-black text-gray-900">{req.patientProblem}</h4>
                                                 <span className="bg-red-100 text-red-700 px-2 py-0.5 rounded-lg text-[10px] font-black">{req.bloodGroup}</span>
@@ -718,6 +2061,120 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                 </div>
             </div>
         )}
+
+        {activeTab === 'logs' && (
+            <div className="flex flex-col gap-5">
+                <div className="px-1 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h2 className="text-xl font-black text-gray-800">মার্জ হিস্ট্রি (লগ)</h2>
+                        <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-1">সফলভাবে মার্জ হওয়া প্রোফাইলগুলোর তালিকা</p>
+                    </div>
+                    <div className="flex flex-col md:flex-row gap-2 flex-1 md:max-w-xl md:justify-end">
+                        <select 
+                            value={logFilterAdminEmail}
+                            onChange={(e) => setLogFilterAdminEmail(e.target.value)}
+                            className="bg-white border border-gray-100 rounded-2xl px-4 py-3 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-red-100 font-bold text-gray-700"
+                        >
+                            <option value="All">সকল এডমিন</option>
+                            {Array.from(new Set(mergeLogs.map(l => l.adminEmail).filter(Boolean))).map(email => (
+                                <option key={email} value={email}>{email}</option>
+                            ))}
+                        </select>
+                        <div className="relative flex-1 max-w-sm">
+                            <input 
+                                type="text"
+                                placeholder="রক্তদাতার নাম বা ইমেইল দিয়ে খুঁজুন..."
+                                value={logSearch}
+                                onChange={(e) => setLogSearch(e.target.value)}
+                                className="w-full pl-10 pr-4 py-3 bg-white border border-gray-100 rounded-2xl text-sm shadow-sm focus:ring-2 focus:ring-red-100 outline-none"
+                            />
+                            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+                        </div>
+                    </div>
+                </div>
+                
+                <div className="grid grid-cols-1 gap-3">
+                    {mergeLogs.filter(log => {
+                        const searchLower = logSearch.toLowerCase();
+                        const matchesSearch = log.oldDonorName?.toLowerCase().includes(searchLower) ||
+                            log.newUserName?.toLowerCase().includes(searchLower) ||
+                            log.adminName?.toLowerCase().includes(searchLower) ||
+                            log.adminEmail?.toLowerCase().includes(searchLower);
+                        const matchesAdmin = logFilterAdminEmail === 'All' || log.adminEmail === logFilterAdminEmail;
+                        return matchesSearch && matchesAdmin;
+                    }).length === 0 ? (
+                        <div className="bg-white p-12 rounded-3xl border border-gray-100 flex flex-col items-center justify-center text-center">
+                            <History size={48} className="text-gray-100 mb-4" />
+                            <p className="text-sm font-bold text-gray-400">কোনো হিস্ট্রি পাওয়া যায়নি</p>
+                        </div>
+                    ) : mergeLogs.filter(log => {
+                        const searchLower = logSearch.toLowerCase();
+                        const matchesSearch = log.oldDonorName?.toLowerCase().includes(searchLower) ||
+                            log.newUserName?.toLowerCase().includes(searchLower) ||
+                            log.adminName?.toLowerCase().includes(searchLower) ||
+                            log.adminEmail?.toLowerCase().includes(searchLower);
+                        const matchesAdmin = logFilterAdminEmail === 'All' || log.adminEmail === logFilterAdminEmail;
+                        return matchesSearch && matchesAdmin;
+                    }).map(log => (
+                        <div key={log.id} className="bg-white p-5 rounded-3xl border border-gray-100 shadow-sm flex flex-col gap-3">
+                            <div className="flex items-center justify-between border-b border-gray-50 pb-3">
+                                <div className="flex items-center gap-2">
+                                    <ShieldCheck size={16} className="text-emerald-500" />
+                                    <div className="flex flex-col">
+                                        <p className="text-[10px] font-black text-gray-700 uppercase tracking-widest">{log.adminName}</p>
+                                        <p className="text-[8px] font-bold text-gray-400">{log.adminEmail}</p>
+                                    </div>
+                                </div>
+                                <p className="text-[10px] font-bold text-gray-400">
+                                    {log.timestamp?.toDate ? log.timestamp.toDate().toLocaleString('bn-BD') : 'N/A'}
+                                </p>
+                            </div>
+                            <div className="flex items-center justify-between gap-4">
+                                <div className="flex-1 text-center p-3 bg-red-50/50 rounded-2xl">
+                                    <p className="text-[8px] font-black text-red-300 uppercase mb-1">পুরাতন প্রোফাইল</p>
+                                    <p className="text-xs font-black text-gray-700">{log.oldDonorName}</p>
+                                </div>
+                                <div className="shrink-0 text-gray-300">
+                                    <ArrowRight size={16} />
+                                </div>
+                                <div className="flex-1 text-center p-3 bg-emerald-50/50 rounded-2xl">
+                                    <p className="text-[8px] font-black text-emerald-300 uppercase mb-1">নতুন ইউজার</p>
+                                    <p className="text-xs font-black text-gray-700">{log.newUserName}</p>
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+        )}
+        
+        {/* Render ProfileMergeModal if a claim is selected */}
+        {selectedClaim && (
+            <ProfileMergeModal 
+                claim={selectedClaim}
+                donors={donors}
+                onClose={() => setSelectedClaim(null)}
+                onMerge={handleMergeProfileFinal}
+                loading={loading}
+            />
+        )}
+        <AnimatePresence>
+            {showContactPicker && (
+                <ContactPickerModal 
+                    contacts={pickedContacts}
+                    onClose={() => setShowContactPicker(false)}
+                    onSelect={(contact) => {
+                        setNewDonorData(prev => ({
+                            ...prev,
+                            name: contact.name,
+                            phone: contact.phone,
+                            photoURL: contact.icon || prev.photoURL
+                        }));
+                        setShowContactPicker(false);
+                    }}
+                />
+            )}
+        </AnimatePresence>
     </div>
   );
 }

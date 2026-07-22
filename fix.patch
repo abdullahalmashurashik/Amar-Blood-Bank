@@ -1,0 +1,47 @@
+--- src/App.tsx
++++ src/App.tsx
+@@ -954,23 +954,10 @@
+                     exit={{ opacity: 0 }}
+                     onClick={() => setShowAdminPasswordPrompt(false)}
+                     className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+-            ) : view === 'admin' ? (
+-        <div className="p-4 bg-gray-50 min-h-screen">
+-          <div className="max-w-md mx-auto">
+-            <AdminDashboard 
+-              donors={donors} 
+-              bloodRequests={bloodRequests} 
+-              onUpdate={refreshData} 
+-              currentAdmin={currentAdmin!} 
+-              onBack={() => setView('list')}
+-              onLogout={() => {
+-                  setView('list');
+-                  setIsAdminAuth(false);
+-                  setCurrentAdmin(null);
+-              }}
+-            />
+-          </div>
+-        </div>
+-      ) : (                    placeholder="ইমেইল এড্রেস" 
++                />
++                <motion.div 
++                    initial={{ scale: 0.9, opacity: 0, y: 20 }}
++                    animate={{ scale: 1, opacity: 1, y: 0 }}
++                    exit={{ scale: 0.9, opacity: 0, y: 20 }}
++                    className="relative w-full max-w-[340px] bg-white rounded-[40px] shadow-2xl p-10 flex flex-col items-center gap-8"
++                >
++                    <button 
++                        onClick={() => setShowAdminPasswordPrompt(false)}
++                        className="absolute top-6 right-8 text-gray-300 hover:text-gray-400 transition-colors"
++                    >
++                        <X size={24} />
++                    </button>
++
++                    <h2 className="text-xl font-bold text-gray-800 mt-2">অ্যাডমিন লগইন</h2>
++
++                    <div className="w-full flex flex-col gap-4">
++                        <div className="w-full border-2 border-red-50 rounded-2xl p-1 shadow-sm">
++                            <input 
++                                type="email" 
++                                value={adminEmailValue} 
++                                onChange={(e) => setAdminEmailValue(e.target.value)} 
++                                placeholder="ইমেইল এড্রেস" 

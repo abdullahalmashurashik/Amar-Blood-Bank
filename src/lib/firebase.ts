@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, setPersistence, browserLocalPersistence, browserPopupRedirectResolver } from 'firebase/auth';
 import { initializeFirestore, memoryLocalCache } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -9,8 +9,10 @@ export const auth = getAuth(app);
 
 // Use browserLocalPersistence to keep users logged in on their devices
 setPersistence(auth, browserLocalPersistence).catch((err) => {
-  console.error("Failed to set persistent auth, falling back...", err);
+  console.warn("Failed to set persistent auth:", err);
 });
+
+export { browserPopupRedirectResolver };
 
 // Using initializeFirestore with memory cache to prevent indexedDB issues in iframe
 export const db = initializeFirestore(app, {

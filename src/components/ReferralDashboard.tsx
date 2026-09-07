@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Share2, Users, Trophy, Copy, CheckCircle2, ChevronLeft, Medal, BadgeCheck } from 'lucide-react';
 import { Donor } from '../types';
+import { hasBlueBadge, getDonorTimestamp } from '../utils/profile';
 
 interface ReferralDashboardProps {
   user: any;
@@ -19,11 +20,7 @@ export default function ReferralDashboard({ user, profile, donors, onBack }: Ref
   const getReferralNumber = (uid: string) => {
     const registered = donors
       .filter(d => d.uid)
-      .sort((a, b) => {
-        const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return timeA - timeB;
-      });
+      .sort((a, b) => getDonorTimestamp(a) - getDonorTimestamp(b));
     const index = registered.findIndex(d => d.uid === uid);
     return index !== -1 ? (index + 1).toString() : '';
   };
@@ -167,7 +164,7 @@ export default function ReferralDashboard({ user, profile, donors, onBack }: Ref
                       className="w-10 h-10 rounded-full object-cover border-2 border-white shadow-sm"
                     />
                     <div>
-                      <p className="font-bold text-sm text-gray-900 flex items-center gap-1">{friend.name} {friend.isVerified && <BadgeCheck size={14} className="text-white fill-[#1877F2] shrink-0" />}</p>
+                      <p className="font-bold text-sm text-gray-900 flex items-center gap-1">{friend.name} {hasBlueBadge(friend) && <BadgeCheck size={14} className="text-white fill-[#1877F2] shrink-0" />}</p>
                       <p className="text-[10px] text-gray-500 font-medium">{friend.bloodGroup} • {friend.district}</p>
                     </div>
                   </div>

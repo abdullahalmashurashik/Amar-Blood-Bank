@@ -9,8 +9,112 @@
 
 @layer base {
   html, body {
-    @apply overflow-x-hidden w-full m-0 p-0;
+    @apply overflow-x-hidden w-full m-0 p-0 transition-colors duration-300;
     touch-action: pan-y;
     overscroll-behavior-x: none;
   }
 }
+
+/* Theme Styles */
+body.theme-dark {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+body.theme-dark .bg-white {
+  background-color: #1e293b !important;
+  color: #f8fafc !important;
+}
+
+body.theme-dark .bg-gray-50,
+body.theme-dark .bg-slate-50 {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+body.theme-dark .bg-gray-100,
+body.theme-dark .bg-gray-200 {
+  background-color: #334155 !important;
+  color: #f8fafc !important;
+}
+
+body.theme-dark .text-gray-900,
+body.theme-dark .text-gray-800,
+body.theme-dark .text-gray-700 {
+  color: #f8fafc !important;
+}
+
+body.theme-dark .text-gray-600,
+body.theme-dark .text-gray-500,
+body.theme-dark .text-gray-400 {
+  color: #cbd5e1 !important;
+}
+
+body.theme-dark .border-gray-100,
+body.theme-dark .border-gray-200,
+body.theme-dark .border-gray-300 {
+  border-color: #334155 !important;
+}
+
+body.theme-dark input,
+body.theme-dark select,
+body.theme-dark textarea {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+
+body.theme-dark ::placeholder {
+  color: #94a3b8 !important;
+}
+
+/* Sepia Mode */
+body.theme-sepia {
+  background-color: #f4ecd8 !important;
+  color: #433422 !important;
+}
+
+body.theme-sepia .bg-white {
+  background-color: #faf6ee !important;
+  color: #433422 !important;
+}
+
+body.theme-sepia .bg-gray-50,
+body.theme-sepia .bg-slate-50 {
+  background-color: #f4ecd8 !important;
+  color: #433422 !important;
+}
+
+body.theme-sepia .bg-gray-100,
+body.theme-sepia .bg-gray-200 {
+  background-color: #e8dec0 !important;
+  color: #433422 !important;
+}
+
+body.theme-sepia .text-gray-900,
+body.theme-sepia .text-gray-800,
+body.theme-sepia .text-gray-700 {
+  color: #36291a !important;
+}
+
+body.theme-sepia .text-gray-600,
+body.theme-sepia .text-gray-500,
+body.theme-sepia .text-gray-400 {
+  color: #5c4731 !important;
+}
+
+body.theme-sepia .border-gray-100,
+body.theme-sepia .border-gray-200,
+body.theme-sepia .border-gray-300 {
+  border-color: #e2d5b2 !important;
+}
+
+body.theme-sepia input,
+body.theme-sepia select,
+body.theme-sepia textarea {
+  background-color: #faf6ee !important;
+  color: #433422 !important;
+  border-color: #e2d5b2 !important;
+}
+
+

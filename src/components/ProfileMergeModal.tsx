@@ -8,10 +8,11 @@ interface ProfileMergeModalProps {
   donors: Donor[];
   onClose: () => void;
   onMerge: (selections: Record<string, 'old' | 'new'>) => Promise<void>;
+  onReject?: () => Promise<void>;
   loading: boolean;
 }
 
-export default function ProfileMergeModal({ claim, donors, onClose, onMerge, loading }: ProfileMergeModalProps) {
+export default function ProfileMergeModal({ claim, donors, onClose, onMerge, onReject, loading }: ProfileMergeModalProps) {
   const oldDonor = donors.find(d => d.uid === claim.oldDonorId);
   const newUser = donors.find(d => d.uid === claim.newUserUid);
   
@@ -142,14 +143,28 @@ export default function ProfileMergeModal({ claim, donors, onClose, onMerge, loa
           </div>
 
           {/* Action Buttons */}
-          <div className="flex gap-4 mt-2">
+          <div className="flex gap-3 mt-2">
             <button 
               onClick={handleMergeClick}
               disabled={loading}
-              className="flex-1 bg-red-600 text-white py-4 rounded-2xl font-black text-sm shadow-xl shadow-red-100 active:scale-95 transition-all flex items-center justify-center gap-2"
+              className="flex-1 bg-red-600 text-white py-4 rounded-2xl font-black text-sm shadow-xl shadow-red-100 active:scale-95 transition-all flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {loading ? 'প্রসেসিং হচ্ছে...' : <><Save size={18}/> সিলেকশন অনুযায়ী মার্জ করুন</>}
             </button>
+            {onReject && (
+              <button 
+                type="button"
+                onClick={async () => {
+                  if (confirm('আপনি কি এই ক্লেইম রিকোয়েস্টটি বাতিল ও ডিলিট করে দিতে চান?')) {
+                    await onReject();
+                  }
+                }}
+                disabled={loading}
+                className="px-5 bg-gray-100 hover:bg-red-50 text-gray-600 hover:text-red-600 py-4 rounded-2xl font-black text-xs active:scale-95 transition-all disabled:opacity-50"
+              >
+                বাতিল / ডিলিট
+              </button>
+            )}
           </div>
         </div>
 

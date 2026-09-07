@@ -22,22 +22,29 @@ export interface MergeLog {
 export interface Donor {
   id?: string;
   name: string;
-  photoURL: string | null;
+  photoURL?: string | null;
   phone: string;
-  email: string;
+  email?: string;
   bloodGroup: string;
-  lastDonationDate: string;
-  donationHistory: string[];
+  lastDonationDate?: string;
+  donationHistory?: string[];
   division?: string;
   district?: string;
   upazila?: string;
   union?: string;
   area: string;
+  // Permanent Address Fields
+  permDivision?: string;
+  permDistrict?: string;
+  permUpazila?: string;
+  permUnion?: string;
+  permArea?: string;
   locationType?: 'city_corporation' | 'union';
   facebookURL?: string;
   uid: string;
   isProfileComplete?: boolean;
   createdAt?: string;
+  updatedAt?: string;
   averageRating?: number;
   totalReviews?: number;
   donationCount?: number;

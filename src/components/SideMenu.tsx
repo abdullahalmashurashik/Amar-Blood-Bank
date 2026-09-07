@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, LogOut, ShieldCheck, Heart, Info, MessageCircle, MessageSquare, Settings, User, Moon, Sun, HelpCircle, Trash2, QrCode, Compass } from 'lucide-react';
+import { X, LogOut, ShieldCheck, Heart, Info, MessageCircle, MessageSquare, Settings, User, Moon, Sun, HelpCircle, Trash2, QrCode, Compass, Facebook } from 'lucide-react';
 import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import FAQSection from './FAQSection';
@@ -181,6 +181,20 @@ const SideMenu: React.FC<SideMenuProps> = ({
                     <MessageSquare size={18} />
                   </div>
                   <span className="font-bold text-gray-700 text-sm">মতামত ও বাগ রিপোর্ট</span>
+               </button>
+
+               {/* Facebook Group Option */}
+               <button 
+                onClick={() => { 
+                  window.open('https://www.facebook.com/groups/795930106910671/?ref=share&mibextid=NSMWBT', '_blank');
+                  onClose();
+                }}
+                className="flex items-center gap-3 py-2.5 px-3 hover:bg-blue-50 rounded-xl transition-all group"
+               >
+                  <div className="p-1.5 bg-blue-50 group-hover:bg-[#1877F2] group-hover:text-white text-[#1877F2] transition-colors rounded-lg">
+                    <Facebook size={18} />
+                  </div>
+                  <span className="font-bold text-gray-700 text-sm">ফেসবুক গ্রুপে জয়েন করুন</span>
                </button>
 
                <div className="h-[1px] bg-gray-100 my-1 mx-2" />

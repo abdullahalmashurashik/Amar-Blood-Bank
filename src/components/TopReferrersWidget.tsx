@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { BadgeCheck } from 'lucide-react';
+import { hasBlueBadge } from '../utils/profile';
 
 interface TopReferrersWidgetProps {
   topReferrers: any[];
@@ -34,7 +35,7 @@ const TopReferrersWidget: React.FC<TopReferrersWidgetProps> = ({ topReferrers })
               <div className="w-8 h-8 rounded-full bg-white shadow-sm flex items-center justify-center text-amber-700 font-black text-sm">
                 {index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `#${index + 1}`}
               </div>
-              <span className="font-bold text-gray-800 text-sm truncate max-w-[120px] flex items-center gap-1">{donor.name} {donor.isVerified && <BadgeCheck size={14} className="text-white fill-[#1877F2] shrink-0" />}</span>
+              <span className="font-bold text-gray-800 text-sm truncate max-w-[120px] flex items-center gap-1">{donor.name} {hasBlueBadge(donor) && <BadgeCheck size={14} className="text-white fill-[#1877F2] shrink-0" />}</span>
             </div>
             <div className="bg-white px-3 py-1.5 rounded-full shadow-sm border border-amber-100">
               <span className="font-black text-amber-600 text-[11px] uppercase tracking-widest">{donor.referralCount || 0} রেফারেল</span>

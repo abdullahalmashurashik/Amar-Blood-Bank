@@ -7,6 +7,7 @@ import { Contact } from 'lucide-react';
 import { selectMultipleContacts } from '@/src/utils/contactPicker';
 import ContactPickerModal, { PhoneContact } from '@/src/components/ContactPickerModal';
 import { AnimatePresence } from 'motion/react';
+import { isBengaliName } from '@/src/utils/profile';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
@@ -36,6 +37,7 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
         e.preventDefault();
         setLoading(true);
         if (!name.trim()) { alert('নাম আবশ্যিক'); setLoading(false); return; }
+        if (!isBengaliName(name.trim())) { alert('অনুগ্রহ করে রক্তদাতার নাম শুধুমাত্র বাংলায় লিখুন'); setLoading(false); return; }
         if (!phone.trim()) { alert('ফোন নম্বর আবশ্যিক'); setLoading(false); return; }
         if (!facebookURL.trim()) { alert('ফেসবুক প্রোফাইল লিংক আবশ্যিক'); setLoading(false); return; }
         if (!division) { alert('বিভাগ নির্বাচন করুন'); setLoading(false); return; }

@@ -7,13 +7,14 @@ import { useState, useEffect } from 'react';
 import React from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { collection, getDocs, doc, setDoc, getDoc, getDocFromServer, onSnapshot, updateDoc, deleteDoc, increment, serverTimestamp, query, where } from 'firebase/firestore'; 
-import { Pencil, Droplet, X, Phone, MapPin, Mail, Facebook, History, Trash2, Users, Eye, LogOut, Menu, ShieldCheck, Home, Plus, PlusCircle, User, MessageSquare, Share2, CheckCircle2, Star, Moon, Sun, Search, Copy, Trophy, Compass, Download, Upload, Camera, QrCode, Bookmark, MessageCircle, ExternalLink, Lock, Sparkles, BadgeCheck } from 'lucide-react';
+import { Pencil, Droplet, X, Phone, MapPin, Mail, Facebook, History, Trash2, Users, Eye, LogOut, Menu, ShieldCheck, Home, Plus, PlusCircle, User, MessageSquare, Share2, CheckCircle2, Star, Moon, Sun, Search, Copy, Trophy, Compass, Download, Upload, Camera, QrCode, Bookmark, MessageCircle, ExternalLink, Lock, Sparkles, BadgeCheck, Coffee, AlertTriangle, Clock, ChevronDown, ChevronUp } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import confetti from 'canvas-confetti';
 import CustomSelect from '@/src/components/ui/CustomSelect';
-import { auth, db, provider, OperationType, handleFirestoreError, registerConnectionErrorListener, unregisterConnectionErrorListener } from '@/src/lib/firebase';
+import { auth, db, provider, browserPopupRedirectResolver, OperationType, handleFirestoreError, registerConnectionErrorListener, unregisterConnectionErrorListener } from '@/src/lib/firebase';
 import { Donor, BloodRequest, Admin } from '@/src/types';
 import { MUKTAGACHA_DATA, LOCATIONS, UPAZILAS, UNIONS } from '@/src/constants';
+import { INITIAL_DONORS } from '@/src/data/initialDonors';
 import AdminDashboard from '@/src/components/AdminDashboard';
 import ReferralDashboard from '@/src/components/ReferralDashboard';
 import RequestForm from '@/src/components/RequestForm';
@@ -22,6 +23,7 @@ import ReviewSection from '@/src/components/ReviewSection';
 import BottomNav from '@/src/components/BottomNav';
 import HomeView from '@/src/components/HomeView';
 import SideMenu from '@/src/components/SideMenu';
+import { getDonorTimestamp } from '@/src/utils/profile';
 import DonorProfile from '@/src/components/DonorProfile';
 import HealthTipsModal from '@/src/components/HealthTipsModal';
 import DonationCalendar from '@/src/components/DonationCalendar';
@@ -32,6 +34,8 @@ import { compressImage } from '@/src/lib/imageUtils';
 import { jsPDF } from 'jspdf';
 import SequentialProfileSetup from '@/src/components/SequentialProfileSetup';
 import QRScannerModal from '@/src/components/QRScannerModal';
+import { hasBlueBadge, hasSubmittedBasicInfo, isBengaliName } from '@/src/utils/profile';
+import BasicInfoModal from '@/src/components/BasicInfoModal';
 import FeedbackModal from '@/src/components/FeedbackModal';
 import TopBar from '@/src/components/TopBar';
 import UnifiedMap from '@/src/components/DonorMap';
@@ -85,194 +89,268 @@ const DonorCard: React.FC<{
   onProfileClick: (uid: string) => void,
   onIncompleteContactClick?: () => void
 }> = ({ donor, showDetails, isMe, onProfileClick, onIncompleteContactClick }) => {
+  const [showQR, setShowQR] = useState(false);
   const donationCount = donor.donationHistory?.length || 0;
-  const lastDonationDate = donor.donationHistory?.length > 0 ? donor.donationHistory[donor.donationHistory.length - 1] : donor.lastDonationDate;
+  const lastDonationDate = donor.donationHistory && donor.donationHistory.length > 0 ? donor.donationHistory[donor.donationHistory.length - 1] : donor.lastDonationDate;
   
+  const isComplete = hasSubmittedBasicInfo(donor) && (() => {
+    const p = donor.phone ? donor.phone.trim() : '';
+    const hasP = p !== '' && !p.includes('XXXXXXXXX');
+    const hasF = donor.facebookURL && donor.facebookURL.trim() !== '';
+    const hasW = donor.whatsapp && donor.whatsapp.trim() !== '';
+    const hasE = donor.email && donor.email.trim() !== '';
+    return hasP || hasF || hasW || hasE;
+  })();
+
   let isAvailable = true;
   if (lastDonationDate) {
     const lastDate = new Date(lastDonationDate);
-    const nextDate = new Date(lastDate);
-    nextDate.setMonth(nextDate.getMonth() + 3);
-    isAvailable = new Date() >= nextDate;
+    const time = lastDate.getTime();
+    if (!isNaN(time)) {
+      const nextDate = new Date(time);
+      nextDate.setMonth(nextDate.getMonth() + 3);
+      isAvailable = new Date() >= nextDate;
+    }
   }
 
   const displayPhoto = donor.photoURL || getFacebookPhotoURL(donor.facebookURL);
+
+  const addressText = (() => {
+    const parts = [donor.area, donor.union, donor.upazila, donor.district, donor.division]
+      .filter((val): val is string => !!val && typeof val === 'string' && val.trim() !== '')
+      .map(s => s.trim());
+    const uniqueParts: string[] = [];
+    for (const p of parts) {
+      const existingIdx = uniqueParts.findIndex(existing => existing === p || existing.includes(p) || p.includes(existing));
+      if (existingIdx === -1) {
+        uniqueParts.push(p);
+      } else {
+        if (p.length > uniqueParts[existingIdx].length) {
+          uniqueParts[existingIdx] = p;
+        }
+      }
+    }
+    return uniqueParts.join(', ');
+  })();
+
+  const phoneVal = donor.phone ? donor.phone.trim() : '';
+  const hasValidPhone = phoneVal !== '' && !phoneVal.includes('XXXXXXXXX');
+  const hasValidFb = donor.facebookURL && donor.facebookURL.trim() !== '';
+  const hasValidWa = donor.whatsapp && donor.whatsapp.trim() !== '';
+  const hasValidEmail = donor.email && donor.email.trim() !== '';
+  const hasValidContact = hasValidPhone || hasValidFb || hasValidWa || hasValidEmail;
+
+  const ICONS = {
+    phone: "https://img.icons8.com/?size=100&id=w26qbVgJAWQT&format=png&color=22C55E",
+    facebook: "https://img.icons8.com/?size=100&id=uLWV5A9vXIPu&format=png",
+    whatsapp: "https://img.icons8.com/?size=100&id=BkugfgmBwtEI&format=png",
+    imo: "https://img.icons8.com/?size=100&id=PGYH6cFyMEjr&format=png",
+    instagram: "https://img.icons8.com/?size=100&id=Xy10Jcu1L2Su&format=png",
+    email: "https://img.icons8.com/?size=100&id=P7UIlhbpWzZm&format=png"
+  };
 
   return (
     <motion.div 
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
-      className="bg-white  p-3.5 sm:p-6 rounded-[24px] border border-gray-100  shadow-sm transition-all hover:shadow-md w-full overflow-hidden"
+      className="bg-white p-4 sm:p-5 rounded-3xl sm:rounded-[28px] border border-gray-100/90 shadow-[0_4px_24px_rgba(0,0,0,0.04)] ring-1 ring-gray-100/60 transition-all hover:shadow-md w-full max-w-full overflow-hidden box-border"
     >
-      <div className="flex flex-row items-center gap-3 sm:gap-6">
+      <div className="flex flex-row items-center gap-3.5 sm:gap-5 min-w-0 w-full">
         {/* Left: Avatar with Badge */}
         <div className="shrink-0">
           <div className="relative">
-            <div className="w-16 h-16 sm:w-24 sm:h-24 rounded-full border-2 border-red-600 p-0.5 bg-white  overflow-hidden shadow-sm">
+            <div className="w-16 h-16 sm:w-22 sm:h-22 rounded-full border-2 border-red-600 p-0.5 bg-white overflow-hidden shadow-sm">
               {!!displayPhoto ? (
                 <img src={displayPhoto} alt={donor.name} className="w-full h-full rounded-full object-cover" referrerPolicy="no-referrer" />
               ) : (
-                <div className="w-full h-full rounded-full bg-red-50  flex items-center justify-center text-red-600  font-black text-xl sm:text-3xl">
+                <div className="w-full h-full rounded-full bg-red-50 flex items-center justify-center text-red-600 font-black text-xl sm:text-3xl">
                   {donor.name?.charAt(0)}
                 </div>
               )}
             </div>
-            <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-white  px-2 sm:px-4 py-0.5 sm:py-1 rounded-full border border-red-100  shadow-lg flex items-center justify-center z-10 min-w-[36px] sm:min-w-[44px]">
-               <span className="text-[10px] sm:text-[14px] font-black text-red-600  leading-none">{donor.bloodGroup}</span>
+            <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-white px-2 sm:px-3.5 py-0.5 rounded-full border border-red-100 shadow-md flex items-center justify-center z-10 min-w-[36px] sm:min-w-[42px]">
+               <span className="text-[10px] sm:text-[13px] font-black text-red-600 leading-none">{donor.bloodGroup}</span>
             </div>
           </div>
         </div>
 
         {/* Right: Info Section */}
         <div className="flex-1 flex flex-col min-w-0">
-          <div className="mb-2 sm:mb-3">
-            <h2 
+          <div className="mb-1.5 sm:mb-2.5 min-w-0">
+            <div 
               onClick={() => onProfileClick(donor.uid)}
-              className="text-base sm:text-xl font-bold text-gray-900 truncate flex items-center gap-2 cursor-pointer hover:text-red-600 transition-colors"
+              className="text-base sm:text-lg font-bold text-gray-900 flex items-center justify-between gap-1.5 cursor-pointer hover:text-red-600 transition-colors w-full min-w-0"
             >
-              {donor.name} {isMe && <span className="text-gray-400 font-bold text-[9px] sm:text-xs ml-1">(আপনি)</span>}
-              {donor.isVerified && (
-                <BadgeCheck size={18} className="text-white fill-[#1877F2] shrink-0 sm:w-[20px] sm:h-[20px]" />
-              )}
-              <div className="flex items-center gap-1 text-amber-500 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-100/50 shrink-0">
+              <div className="flex items-center gap-1.5 min-w-0 overflow-hidden flex-1">
+                <span className="truncate font-bold">{donor.name}</span>
+                {isMe && <span className="text-gray-400 font-bold text-[9px] sm:text-xs shrink-0">(আপনি)</span>}
+                {hasBlueBadge(donor) && (
+                  <span title="১০০% সম্পূর্ণ প্রোফাইল / ভেরিফাইড" className="inline-flex items-center shrink-0">
+                    <BadgeCheck size={18} className="text-white fill-[#1877F2] sm:w-[20px] sm:h-[20px]" />
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1 text-amber-500 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-100/50 shrink-0 ml-1">
                 <Star size={10} className="fill-current sm:w-[12px]" />
                 <span className="text-[10px] sm:text-xs font-black">
                   {donor.averageRating ? donor.averageRating.toFixed(1) : '0.0'}
                   {donor.totalReviews ? <span className="text-amber-600/50 font-bold ml-0.5">({donor.totalReviews})</span> : null}
                 </span>
               </div>
-            </h2>
-            <div className="mt-0.5 sm:mt-1">
-              <span className={`text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full inline-block ${isAvailable ? 'bg-emerald-50  text-emerald-600 ' : 'bg-red-50  text-red-600 '}`}>
-                {isAvailable ? 'বর্তমানে রক্ত দিতে পারবেন' : 'বর্তমানে রক্ত দিতে পারবেন না'}
-              </span>
+            </div>
+            <div className="mt-0.5 sm:mt-1 flex gap-1 flex-wrap">
+              {!isComplete ? (
+                <span className="text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full inline-block bg-gray-100 text-gray-500 border border-gray-200">
+                  অসম্পূর্ণ প্রোফাইল
+                </span>
+              ) : (
+                <span className={`text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full inline-block ${isAvailable ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>
+                  {isAvailable ? 'বর্তমানে রক্ত দিতে পারবেন' : 'বর্তমানে রক্ত দিতে পারবেন না'}
+                </span>
+              )}
             </div>
           </div>
 
           {/* Donation Info Section (Green) */}
-          <div className="mb-2 sm:mb-3 space-y-0.5">
+          <div className="space-y-0.5">
             {lastDonationDate && (
-              <p className="text-[10px] sm:text-[13px] font-bold text-emerald-600  flex items-start sm:items-center gap-1.5 transition-colors">
-                <History size={11} className="shrink-0 mt-0.5 sm:mt-0 sm:w-[14px]" />
+              <p className="text-[10px] sm:text-[12px] font-bold text-emerald-600 flex items-start sm:items-center gap-1.5 transition-colors">
+                <History size={11} className="shrink-0 mt-0.5 sm:mt-0 sm:w-[13px]" />
                 <span className="break-words">সর্বশেষ রক্ত দিয়েছেন: {new Date(lastDonationDate).toLocaleDateString('bn-BD', { day: '2-digit', month: 'long', year: 'numeric' })}</span>
               </p>
             )}
-            <p className="text-[10px] sm:text-[13px] font-bold text-emerald-600  flex items-start sm:items-center gap-1.5">
-              <History size={11} className="shrink-0 mt-0.5 sm:mt-0 sm:w-[14px]" />
+            <p className="text-[10px] sm:text-[12px] font-bold text-emerald-600 flex items-start sm:items-center gap-1.5">
+              <History size={11} className="shrink-0 mt-0.5 sm:mt-0 sm:w-[13px]" />
               <span className="break-words truncate">মোট রক্ত দিয়েছেন: {donationCount || 0} বার</span>
             </p>
           </div>
 
-          {/* Contact Buttons Section */}
-          <div className="mt-3 flex flex-wrap gap-2">
-            {showDetails ? (
-              <>
-                {(() => {
-                  const ICONS = {
-                    phone: "https://img.icons8.com/?size=100&id=w26qbVgJAWQT&format=png&color=22C55E",
-                    facebook: "https://img.icons8.com/?size=100&id=uLWV5A9vXIPu&format=png",
-                    whatsapp: "https://img.icons8.com/?size=100&id=BkugfgmBwtEI&format=png",
-                    imo: "https://img.icons8.com/?size=100&id=PGYH6cFyMEjr&format=png",
-                    instagram: "https://img.icons8.com/?size=100&id=Xy10Jcu1L2Su&format=png",
-                    email: "https://img.icons8.com/?size=100&id=P7UIlhbpWzZm&format=png"
-                  };
-
-                  return (
-                    <>
-                      {donor.phone && (
-                        <a 
-                          href={`tel:${donor.phone}`} 
-                          className="p-1 hover:opacity-80 transition-opacity active:scale-95"
-                        >
-                          <img src={ICONS.phone} alt="Phone" className="w-8 h-8 object-contain" />
-                        </a>
-                      )}
-                      
-                      {donor.facebookURL && (
-                        <a 
-                          href={donor.facebookURL.startsWith('http') ? donor.facebookURL : `https://${donor.facebookURL}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-1 hover:opacity-80 transition-opacity active:scale-95"
-                        >
-                          <img src={ICONS.facebook} alt="Facebook" className="w-8 h-8 object-contain" />
-                        </a>
-                      )}
-
-                      {donor.whatsapp && (
-                        <a 
-                          href={`https://wa.me/${donor.whatsapp.replace(/\D/g, '')}`} 
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-1 hover:opacity-80 transition-opacity active:scale-95"
-                        >
-                          <img src={ICONS.whatsapp} alt="WhatsApp" className="w-8 h-8 object-contain" />
-                        </a>
-                      )}
-
-                      {donor.imo && (
-                        <a 
-                          href={`imo:chat?contact=${donor.imo}`} 
-                          className="p-1 hover:opacity-80 transition-opacity active:scale-95"
-                        >
-                          <img src={ICONS.imo} alt="Imo" className="w-8 h-8 object-contain" />
-                        </a>
-                      )}
-
-                      {donor.instagramURL && (
-                        <a 
-                          href={donor.instagramURL.startsWith('http') ? donor.instagramURL : `https://${donor.instagramURL}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="p-1 hover:opacity-80 transition-opacity active:scale-95"
-                        >
-                          <img src={ICONS.instagram} alt="Instagram" className="w-8 h-8 object-contain" />
-                        </a>
-                      )}
-
-                      {donor.email && (
-                        <a 
-                          href={`mailto:${donor.email}`} 
-                          className="p-1 hover:opacity-80 transition-opacity active:scale-95"
-                        >
-                          <img src={ICONS.email} alt="Email" className="w-8 h-8 object-contain" />
-                        </a>
-                      )}
-                    </>
-                  );
-                })()}
-              </>
-            ) : (
-              <button 
-                onClick={onIncompleteContactClick}
-                className="flex items-center gap-1.5 px-4 py-2 bg-gray-100 text-gray-500 rounded-xl text-[10px] sm:text-xs font-black active:scale-95 transition-all"
-              >
-                <Lock size={12} /> কন্টাক্ট ইনফো দেখুন
-              </button>
-            )}
-          </div>
-
           {/* Address Row */}
-          <div className="mt-3 flex items-start gap-1 text-[10px] sm:text-[13px] text-gray-400 font-medium overflow-hidden">
-            <MapPin size={11} className="text-gray-300 shrink-0 mt-0.5 sm:w-[14px]" />
-            <span className="break-words line-clamp-1">
-              {(() => {
-                const parts = [donor.area, donor.union, donor.upazila, donor.district, donor.division].filter(val => val && val.trim() !== '').map(s => s!.trim());
-                const uniqueParts: string[] = [];
-                for (const p of parts) {
-                  const existingIdx = uniqueParts.findIndex(existing => existing === p || existing.includes(p) || p.includes(existing));
-                  if (existingIdx === -1) {
-                    uniqueParts.push(p);
-                  } else {
-                    if (p.length > uniqueParts[existingIdx].length) {
-                      uniqueParts[existingIdx] = p;
-                    }
-                  }
-                }
-                return uniqueParts.join(', ') || 'ঠিকানা নেই';
-              })()}
-            </span>
+          {!!addressText && (
+            <div className="mt-1.5 sm:mt-2 flex items-start sm:items-center gap-1.5 text-xs sm:text-sm text-gray-600 font-semibold overflow-hidden">
+              <MapPin size={13} className="text-red-500 shrink-0 mt-0.5 sm:mt-0 sm:w-4 sm:h-4" />
+              <span className="break-words line-clamp-1">
+                {addressText}
+              </span>
+            </div>
+          )}
+
+          {/* Contact Buttons & QR Code Section - Flexbox Uniform Sizing and Spacing */}
+          <div className="mt-2.5 sm:mt-3 flex items-center gap-2 flex-wrap w-full">
+            {showDetails ? (
+              hasValidContact ? (
+                <>
+                  {hasValidPhone && (
+                    <a 
+                      href={`tel:${donor.phone}`} 
+                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 p-1.5 shadow-sm"
+                      title="ফোন করুন"
+                    >
+                      <img src={ICONS.phone} alt="Phone" className="w-full h-full object-contain" />
+                    </a>
+                  )}
+                  
+                  {hasValidFb && (
+                    <a 
+                      href={donor.facebookURL!.startsWith('http') ? donor.facebookURL : `https://${donor.facebookURL}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 p-0.5 shadow-sm"
+                      title="ফেসবুক"
+                    >
+                      <img src={ICONS.facebook} alt="Facebook" className="w-full h-full object-contain scale-105" />
+                    </a>
+                  )}
+
+                  {hasValidWa && (
+                    <a 
+                      href={`https://wa.me/${donor.whatsapp!.replace(/\D/g, '')}`} 
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 p-0 shadow-sm"
+                      title="হোয়াটসঅ্যাপ"
+                    >
+                      <img src={ICONS.whatsapp} alt="WhatsApp" className="w-full h-full object-contain scale-[1.15]" />
+                    </a>
+                  )}
+
+                  {donor.imo && (
+                    <a 
+                      href={`imo:chat?contact=${donor.imo}`} 
+                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 p-1.5 shadow-sm"
+                      title="ইমু"
+                    >
+                      <img src={ICONS.imo} alt="Imo" className="w-full h-full object-contain" />
+                    </a>
+                  )}
+
+                  {donor.instagramURL && (
+                    <a 
+                      href={donor.instagramURL.startsWith('http') ? donor.instagramURL : `https://${donor.instagramURL}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 p-1.5 shadow-sm"
+                      title="ইনস্টাগ্রাম"
+                    >
+                      <img src={ICONS.instagram} alt="Instagram" className="w-full h-full object-contain" />
+                    </a>
+                  )}
+
+                  {hasValidEmail && (
+                    <a 
+                      href={`mailto:${donor.email}`} 
+                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 p-1.5 shadow-sm"
+                      title="ইমেইল"
+                    >
+                      <img src={ICONS.email} alt="Email" className="w-full h-full object-contain" />
+                    </a>
+                  )}
+
+                  {/* QR Code Button */}
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShowQR(true);
+                    }}
+                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-red-50 hover:bg-red-100 text-red-600 border border-red-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 cursor-pointer p-1.5 shadow-sm"
+                    title="QR কোড জেনারেট করুন"
+                  >
+                    <QrCode className="w-full h-full" />
+                  </button>
+                </>
+              ) : (
+                <div className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-black shadow-sm">
+                  <AlertTriangle size={14} className="text-amber-600 shrink-0" />
+                  <span>কন্টাক্ট অসম্পূর্ণ (ফোন, ফেসবুক, হোয়াটসঅ্যাপ বা ইমেইল নেই)</span>
+                </div>
+              )
+            ) : (
+              <>
+                <div className="flex items-center gap-1.5">
+                  <button 
+                    onClick={onIncompleteContactClick}
+                    className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-[10px] sm:text-xs font-black active:scale-95 transition-all shadow-sm"
+                  >
+                    <Lock size={12} /> কন্টাক্ট ইনফো দেখুন
+                  </button>
+                  <span className="flex items-center gap-1 text-amber-600 bg-amber-50 px-2.5 py-1.5 rounded-xl border border-amber-200 text-[10px] sm:text-xs font-bold" title="প্রোফাইল অসম্পূর্ণ">
+                    <AlertTriangle size={14} className="shrink-0 text-amber-500" />
+                    <span>অসম্পূর্ণ</span>
+                  </span>
+                </div>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShowQR(true);
+                  }}
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-red-50 hover:bg-red-100 text-red-600 border border-red-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 cursor-pointer p-1.5 shadow-sm"
+                  title="QR কোড জেনারেট করুন"
+                >
+                  <QrCode className="w-full h-full" />
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -293,43 +371,78 @@ const DonorCard: React.FC<{
           </button>
         </div>
       )}
+
+      {/* QR Code Modal for sharing public profile */}
+      {showQR && (
+        <ProfileQRCode
+          donorUid={donor.uid}
+          name={donor.name}
+          forceEnlarged={true}
+          onCloseForceEnlarged={() => setShowQR(false)}
+        />
+      )}
     </motion.div>
   );
 }
+
+const getCompatibleDonorGroups = (patientBlood: string): string[] => {
+  const p = (patientBlood || '').trim().toUpperCase();
+  const map: Record<string, string[]> = {
+    'O-': ['O-'],
+    'O+': ['O-', 'O+'],
+    'A-': ['O-', 'A-'],
+    'A+': ['O-', 'O+', 'A-', 'A+'],
+    'B-': ['O-', 'B-'],
+    'B+': ['O-', 'O+', 'B-', 'B+'],
+    'AB-': ['O-', 'A-', 'B-', 'AB-'],
+    'AB+': ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+']
+  };
+  return map[p] || [];
+};
 
 const BloodRequestCard: React.FC<{ 
   req: BloodRequest; 
   requesterName?: string; 
   onViewRequester?: (uid: string) => void;
   onEdit?: (req: BloodRequest) => void;
-  onDelete?: (id: string) => void;
+  onDelete?: (id: string) => Promise<void> | void;
   currentUserId?: string;
+  currentUserBloodGroup?: string;
   isBookmarked?: boolean;
   onToggleBookmark?: (id: string) => void;
   onStartChat?: (uid: string) => void;
-}> = ({ req, requesterName, onViewRequester, onEdit, onDelete, currentUserId, isBookmarked, onToggleBookmark, onStartChat }) => {
+}> = ({ req, requesterName, onViewRequester, onEdit, onDelete, currentUserId, currentUserBloodGroup, isBookmarked, onToggleBookmark, onStartChat }) => {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
   const isCompleted = req.status === 'Completed';
   const isOwner = currentUserId === req.requesterUid;
   
-  const handleShare = async () => {
-    const text = `রক্তের রিকোয়েস্ট!\nরোগীর নাম: ${req.patientName}\nসমস্যা: ${req.patientProblem}\nগ্রুপ: ${req.bloodGroup}\nপরিমাণ: ${req.amount} ব্যাগ\nহিমোগ্লোবিন: ${req.hemoglobin}\nসময়: ${formatDate(req.donationTime)}\nহাসপাতাল: ${req.hospital}\nযোগাযোগ: ${req.contactPhone}`;
-    
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'রক্তের রিকোয়েস্ট',
-          text: text,
-        });
-      } catch (err: any) {
-        if (err.name !== 'AbortError' && !err.message?.includes('canceled') && !err.message?.includes('cancelled')) {
-          console.error('Error sharing:', err);
-        }
-      }
-    } else {
-      alert('আপনার ব্রাউজার সরাসরি শেয়ার সাপোর্ট করে না। মেসেজটি কপি করুন: \n\n' + text);
+  // Calculate hours passed since request creation
+  const getHoursPassedInfo = () => {
+    if (!req.createdAt) return null;
+    let timeMs = 0;
+    if (typeof req.createdAt === 'string') {
+      timeMs = new Date(req.createdAt).getTime();
+    } else if (req.createdAt?.seconds) {
+      timeMs = req.createdAt.seconds * 1000;
+    } else if (typeof req.createdAt === 'number') {
+      timeMs = req.createdAt;
+    } else if (req.createdAt instanceof Date) {
+      timeMs = req.createdAt.getTime();
     }
+
+    if (!timeMs || isNaN(timeMs)) return null;
+    const diffHours = Math.floor((Date.now() - timeMs) / (1000 * 60 * 60));
+    
+    if (diffHours < 1) {
+      return { label: '১ ঘন্টার কম সময় আগে', hours: 0 };
+    }
+    const bnNum = diffHours.toString().replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[+d]);
+    return { label: `${bnNum} ঘন্টা আগে`, hours: diffHours };
   };
-  
+
+  const hoursInfo = getHoursPassedInfo();
+
   const formatDate = (dateStr: string) => {
     try {
       const date = new Date(dateStr);
@@ -346,6 +459,61 @@ const BloodRequestCard: React.FC<{
     }
   };
 
+  const handleCopyDetails = async () => {
+    const locationStr = [req.patientArea, req.patientUnion, req.patientUpazila, req.patientDistrict].filter(Boolean).join(', ') || req.patientAddress || 'নির্দিষ্ট নয়';
+    const text = `🩸 রক্তের জরুরী রিকোয়েস্ট!\n` +
+      `-------------------------\n` +
+      `👤 রোগীর নাম: ${req.patientName || 'অজ্ঞাত'}\n` +
+      `🩸 রক্তের গ্রুপ: ${req.bloodGroup}\n` +
+      `📋 সমস্যা: ${req.patientProblem}\n` +
+      `💉 পরিমাণ: ${req.amount} ব্যাগ\n` +
+      `🧪 হিমোগ্লোবিন: ${req.hemoglobin || 'N/A'}\n` +
+      `🏥 হাসপাতাল: ${req.hospital}\n` +
+      `📍 ঠিকানা: ${locationStr}\n` +
+      `⏰ রক্তদানের সময়: ${formatDate(req.donationTime)}\n` +
+      `📞 যোগাযোগ: ${req.contactPhone} (${req.contactName ? `${req.contactName} - ${req.contactRelation}` : req.contactRelation})\n` +
+      (hoursInfo ? `⏱️ পোস্টের সময়: ${hoursInfo.label}\n` : '') +
+      `-------------------------\n` +
+      `ব্লাড ব্যাংক অ্যাপ থেকে শেয়ারকৃত।`;
+
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+      }
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch (err) {
+      console.error('Failed to copy', err);
+      alert('কপি করার তথ্য:\n\n' + text);
+    }
+  };
+
+  const handleShare = async () => {
+    const text = `রক্তের রিকোয়েস্ট!\nরোগীর নাম: ${req.patientName}\nসমস্যা: ${req.patientProblem}\nগ্রুপ: ${req.bloodGroup}\nপরিমাণ: ${req.amount} ব্যাগ\nহিমোগ্লোবিন: ${req.hemoglobin}\nসময়: ${formatDate(req.donationTime)}\nহাসপাতাল: ${req.hospital}\nযোগাযোগ: ${req.contactPhone}`;
+    
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: 'রক্তের রিকোয়েস্ট',
+          text: text,
+        });
+      } catch (err: any) {
+        if (err.name !== 'AbortError' && !err.message?.includes('canceled') && !err.message?.includes('cancelled')) {
+          console.error('Error sharing:', err);
+        }
+      }
+    } else {
+      handleCopyDetails();
+    }
+  };
+
   return (
     <motion.div 
       initial={{ opacity: 0, y: 10 }}
@@ -354,10 +522,40 @@ const BloodRequestCard: React.FC<{
       className={`bg-white p-5 rounded-[32px] border border-gray-100 shadow-sm relative overflow-hidden transition-all ${isCompleted ? 'opacity-60 grayscale-[0.3]' : 'hover:shadow-md'}`}
     >
       {!isCompleted && (
-        <div className="absolute top-0 right-0 w-24 h-24 bg-red-50/50 rounded-full -mr-12 -mt-12"></div>
+        <div className="absolute top-0 right-0 w-24 h-24 bg-red-50/50 rounded-full -mr-12 -mt-12 pointer-events-none"></div>
       )}
+
+      {/* Top Bar: Urgency Tag & Time Ago Badge */}
+      <div className="flex items-center justify-between gap-2 mb-3 relative z-10">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {req.isUrgent && (
+            <span className="text-[10px] font-black uppercase text-white bg-red-600 px-2 py-0.5 rounded-full shadow-sm animate-pulse">
+              🚨 Urgent
+            </span>
+          )}
+          {hoursInfo && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 rounded-full">
+              <Clock size={12} className="text-amber-600 shrink-0" />
+              <span>{hoursInfo.label}</span>
+            </span>
+          )}
+        </div>
+
+        {/* Dedicated Copy Button */}
+        <button
+          onClick={handleCopyDetails}
+          className={`flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl transition-all shadow-sm ${
+            copied ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+          }`}
+          title="সকল তথ্য কপি করুন"
+        >
+          {copied ? <CheckCircle2 size={13} /> : <Copy size={13} />}
+          <span>{copied ? 'কপি করা হয়েছে!' : 'কপি করুন'}</span>
+        </button>
+      </div>
       
-      <div className="flex gap-4 mb-4 relative z-10">
+      {/* Essential Info Always Visible */}
+      <div className="flex gap-4 mb-3 relative z-10">
         {/* Blood Group Icon */}
         <div className="shrink-0 relative flex flex-col items-center">
           <div className={`w-16 h-16 rounded-full flex items-center justify-center border-[3px] shadow-sm bg-white overflow-hidden ${isCompleted ? 'border-gray-300' : 'border-red-600'}`}>
@@ -372,79 +570,119 @@ const BloodRequestCard: React.FC<{
 
         {/* Header Info */}
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <h4 className="text-lg font-black text-gray-900 leading-tight truncate">
-              {req.patientName || 'অজ্ঞাত রোগী'}
-            </h4>
-            {req.isUrgent && (
-              <span className="text-[9px] font-black uppercase text-white bg-red-600 px-1.5 py-0.5 rounded-md">Urgent</span>
-            )}
-          </div>
+          <h4 className="text-lg font-black text-gray-900 leading-tight truncate">
+            {req.patientName || 'অজ্ঞাত রোগী'}
+          </h4>
           <p className="text-red-600 font-bold text-sm mt-0.5">{req.patientProblem}</p>
           {req.patientArea || req.patientUnion || req.patientUpazila || req.patientDistrict || req.patientDivision ? (
-            <p className="text-[10px] text-gray-400 font-bold mt-1 truncate">
+            <p className="text-[11px] text-gray-500 font-medium mt-1 truncate">
               ঠিকানা: {[req.patientArea, req.patientUnion, req.patientUpazila, req.patientDistrict].filter(Boolean).join(', ')}
             </p>
           ) : req.patientAddress && (
-            <p className="text-[10px] text-gray-400 font-bold mt-1">ঠিকানা: {req.patientAddress}</p>
+            <p className="text-[11px] text-gray-500 font-medium mt-1 truncate">ঠিকানা: {req.patientAddress}</p>
           )}
-          <div className="flex items-center gap-1.5 text-gray-500 mt-1.5">
-            <MapPin size={14} className="shrink-0" />
-            <span className="text-[13px] font-medium truncate">{req.hospital}</span>
+          <div className="flex items-center gap-1.5 text-gray-600 mt-1">
+            <MapPin size={14} className="shrink-0 text-red-500" />
+            <span className="text-[13px] font-semibold truncate">{req.hospital}</span>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4 mb-4 relative z-10">
-        <div className="bg-gray-50 p-3 rounded-2xl border border-gray-100">
-          <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight mb-0.5">রক্তের পরিমাণ</p>
-          <p className="text-sm font-black text-gray-800">{req.amount} ব্যাগ/ইউনিট</p>
+      {/* Basic summary bar */}
+      <div className="grid grid-cols-2 gap-3 mb-3 relative z-10">
+        <div className="bg-red-50/60 p-2.5 rounded-2xl border border-red-100/60">
+          <p className="text-[10px] text-gray-500 font-bold uppercase tracking-tight mb-0.5">রক্তের পরিমাণ</p>
+          <p className="text-sm font-black text-red-700">{req.amount} ব্যাগ/ইউনিট</p>
         </div>
-        <div className="bg-gray-50 p-3 rounded-2xl border border-gray-100">
+        <div className="bg-gray-50 p-2.5 rounded-2xl border border-gray-100">
           <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight mb-0.5">হিমোগ্লোবিন</p>
-          <p className="text-sm font-black text-gray-800">{req.hemoglobin} HGB</p>
+          <p className="text-sm font-black text-gray-800">{req.hemoglobin ? `${req.hemoglobin} HGB` : 'N/A'}</p>
         </div>
       </div>
 
-      <div className="space-y-2 mb-4 relative z-10">
-        <div className="flex items-start gap-3">
-          <div className="bg-red-50 p-1.5 rounded-lg shrink-0">
-            <X size={14} className="text-red-500 rotate-45" />
-          </div>
-          <div>
-            <p className="text-[10px] text-gray-400 font-bold leading-none mb-1">রক্তদানের সময়</p>
-            <p className="text-sm font-black text-gray-800">{formatDate(req.donationTime)}</p>
-          </div>
-        </div>
+      {/* Expand/Collapse Toggle Button */}
+      <button 
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="w-full py-2 px-3 mb-3 bg-gray-50 hover:bg-gray-100 border border-gray-200/80 rounded-2xl flex items-center justify-center gap-1.5 text-xs font-bold text-gray-700 transition-colors relative z-10"
+      >
+        <span>{isExpanded ? 'সংক্ষিপ্ত তথ্য দেখুন' : 'বিস্তারিত তথ্য দেখুন (Donation Time, Contact Info)'}</span>
+        {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+      </button>
 
-        <div className="flex items-start gap-3">
-          <div className="bg-emerald-50 p-1.5 rounded-lg shrink-0">
-            <Phone size={14} className="text-emerald-600" />
-          </div>
-          <div>
-            <p className="text-[10px] text-gray-400 font-bold leading-none mb-1">
-              যোগাযোগ: {req.contactName ? `${req.contactName} (${req.contactRelation})` : req.contactRelation}
-            </p>
-            <p className="text-sm font-black text-gray-800">
-              <a href={`tel:${req.contactPhone}`} className="hover:underline">{req.contactPhone}</a>
-            </p>
-          </div>
-        </div>
+      {/* Expandable Details Area */}
+      <AnimatePresence>
+        {isExpanded && (
+          <motion.div 
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.25 }}
+            className="overflow-hidden space-y-3 mb-4 relative z-10 border-t border-b border-gray-100 py-3"
+          >
+            <div className="flex items-start gap-3 bg-red-50/40 p-2.5 rounded-2xl border border-red-100">
+              <div className="bg-red-100 p-1.5 rounded-xl shrink-0 text-red-600">
+                <Clock size={16} />
+              </div>
+              <div>
+                <p className="text-[10px] text-gray-400 font-bold leading-none mb-1">রক্তদানের সময়</p>
+                <p className="text-sm font-black text-gray-900">{formatDate(req.donationTime)}</p>
+              </div>
+            </div>
 
-        {req.referenceName && (
-          <div className="flex items-start gap-3 pt-2 border-t border-gray-50">
-            <div className="bg-blue-50 p-1.5 rounded-lg shrink-0">
-              <Facebook size={14} className="text-blue-600" />
+            <div className="flex items-start gap-3 bg-emerald-50/50 p-2.5 rounded-2xl border border-emerald-100">
+              <div className="bg-emerald-100 p-1.5 rounded-xl shrink-0 text-emerald-600">
+                <Phone size={16} />
+              </div>
+              <div>
+                <p className="text-[10px] text-gray-400 font-bold leading-none mb-1">
+                  যোগাযোগ: {req.contactName ? `${req.contactName} (${req.contactRelation})` : req.contactRelation}
+                </p>
+                <p className="text-sm font-black text-emerald-800">
+                  <a href={`tel:${req.contactPhone}`} className="hover:underline flex items-center gap-1">
+                    <span>{req.contactPhone}</span>
+                    <span className="text-[10px] bg-emerald-600 text-white px-2 py-0.5 rounded-md">কল করুন</span>
+                  </a>
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-[10px] text-gray-400 font-bold leading-none mb-1">রেফারেন্স: {req.referenceName}</p>
-              {req.referencePhone && <p className="text-[12px] font-bold text-gray-700">{req.referencePhone}</p>}
+
+            {req.referenceName && (
+              <div className="flex items-start gap-3 bg-blue-50/50 p-2.5 rounded-2xl border border-blue-100">
+                <div className="bg-blue-100 p-1.5 rounded-xl shrink-0 text-blue-600">
+                  <Facebook size={16} />
+                </div>
+                <div>
+                  <p className="text-[10px] text-gray-400 font-bold leading-none mb-1">রেফারেন্স: {req.referenceName}</p>
+                  {req.referencePhone && <p className="text-xs font-bold text-gray-800">{req.referencePhone}</p>}
+                </div>
+              </div>
+            )}
+
+            {/* Compatible Blood Types Indicator */}
+            <div className="pt-2 flex flex-col gap-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-gray-600">উপযুক্ত রক্তদাতা গ্রুপ (Compatible):</span>
+                <div className="flex flex-wrap gap-1">
+                  {getCompatibleDonorGroups(req.bloodGroup).map(g => (
+                    <span key={g} className={`px-2 py-0.5 rounded-md font-black text-[10px] ${currentUserBloodGroup && currentUserBloodGroup.trim().toUpperCase() === g ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-300' : 'bg-gray-100 text-gray-700'}`}>
+                      {g}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              {currentUserBloodGroup && getCompatibleDonorGroups(req.bloodGroup).includes(currentUserBloodGroup.trim().toUpperCase()) && (
+                <div className="bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl flex items-center gap-2 text-emerald-800 text-xs font-black">
+                  <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                  <span>আপনার রক্তের গ্রুপ ({currentUserBloodGroup}) এই রোগীর সাথে মিলে যায়! ✅ আপনি রক্তদান করতে পারেন।</span>
+                </div>
+              )}
             </div>
-          </div>
+          </motion.div>
         )}
-      </div>
+      </AnimatePresence>
 
-      <div className="flex items-center justify-between pt-3 border-t border-gray-50 relative z-10">
+      {/* Action Footer */}
+      <div className="flex items-center justify-between pt-2 border-t border-gray-50 relative z-10">
         <div className="flex items-center gap-2">
           <div className="w-6 h-6 rounded-full bg-gray-100 flex items-center justify-center text-[10px] font-bold text-gray-400 shrink-0">
             {requesterName?.charAt(0) || '?'}
@@ -490,9 +728,11 @@ const BloodRequestCard: React.FC<{
               <Pencil size={14} />
             </button>
             <button 
-              onClick={() => {
-                if(window.confirm('আপনি কি নিশ্চিত যে এই রিকোয়েস্টটি ডিলিট করতে চান?')) {
-                  onDelete && onDelete(req.id!);
+              onClick={async () => {
+                if (window.confirm('আপনি কি নিশ্চিত যে এই রিকোয়েস্টটি ডিলিট করতে চান?')) {
+                  if (onDelete && req.id) {
+                    await onDelete(req.id);
+                  }
                 }
               }}
               className="p-2 text-red-600 bg-red-50 rounded-xl hover:bg-red-100 transition-colors"
@@ -503,59 +743,66 @@ const BloodRequestCard: React.FC<{
           </div>
         )}
         {!isOwner && (
-            <div className="flex gap-2">
-              {currentUserId && req.requesterUid && onStartChat && (
-                <button 
-                  onClick={() => onStartChat(req.requesterUid!)}
-                  className="px-3.5 py-2 text-xs font-black text-white bg-red-600 rounded-xl hover:bg-red-700 hover:shadow-md hover:shadow-red-100 transition-all flex items-center gap-1.5 active:scale-95"
-                  title="সরাসরি চ্যাট করুন (Direct Chat)"
-                >
-                  <MessageCircle size={14} className="fill-white/10" /> Direct Chat
-                </button>
-              )}
+          <div className="flex gap-2">
+            {currentUserId && req.requesterUid && onStartChat && (
               <button 
-                onClick={() => onToggleBookmark && onToggleBookmark(req.id!)}
-                className={`p-2 rounded-xl transition-colors ${isBookmarked ? 'text-amber-600 bg-amber-50' : 'text-gray-400 bg-gray-50 hover:bg-gray-100'}`}
-                title={isBookmarked ? "বুকমার্ক থেকে সরান" : "বুকমার্ক করুন"}
+                onClick={() => onStartChat(req.requesterUid!)}
+                className="px-3.5 py-2 text-xs font-black text-white bg-red-600 rounded-xl hover:bg-red-700 hover:shadow-md hover:shadow-red-100 transition-all flex items-center gap-1.5 active:scale-95"
+                title="সরাসরি চ্যাট করুন (Direct Chat)"
               >
-                <Bookmark size={14} className={isBookmarked ? "fill-current" : ""} />
+                <MessageCircle size={14} className="fill-white/10" /> Direct Chat
               </button>
-              <button 
-                onClick={handleShare}
-                className="p-2 text-indigo-600 bg-indigo-50 rounded-xl hover:bg-indigo-100 transition-colors"
-                title="শেয়ার করুন"
-              >
-                <Share2 size={14} />
-              </button>
-            </div>
+            )}
+            <button 
+              onClick={() => onToggleBookmark && onToggleBookmark(req.id!)}
+              className={`p-2 rounded-xl transition-colors ${isBookmarked ? 'text-amber-600 bg-amber-50' : 'text-gray-400 bg-gray-50 hover:bg-gray-100'}`}
+              title={isBookmarked ? "বুকমার্ক থেকে সরান" : "বুকমার্ক করুন"}
+            >
+              <Bookmark size={14} className={isBookmarked ? "fill-current" : ""} />
+            </button>
+            <button 
+              onClick={handleShare}
+              className="p-2 text-indigo-600 bg-indigo-50 rounded-xl hover:bg-indigo-100 transition-colors"
+              title="শেয়ার করুন"
+            >
+              <Share2 size={14} />
+            </button>
+          </div>
         )}
-
       </div>
     </motion.div>
   );
-}
+};
 
 const handleGoogleSignIn = async () => {
     try {
-      const result = await signInWithPopup(auth, provider);
+      const result = await signInWithPopup(auth, provider, browserPopupRedirectResolver);
       if (result.user) {
         // Safe check if profile document already exists in Firestore for this Google user
         const profileRef = doc(db, 'donors', result.user.uid);
         const profileSnap = await getDoc(profileRef);
+        let guestInfo: { name?: string; bloodGroup?: string; phone?: string } | null = null;
+        try {
+          const savedStr = localStorage.getItem('guest_basic_info');
+          if (savedStr) guestInfo = JSON.parse(savedStr);
+        } catch (e) {
+          console.error('Error reading guest_basic_info:', e);
+        }
+
         if (!profileSnap.exists()) {
           const initialDonorData = {
             uid: result.user.uid,
-            name: result.user.displayName || '',
+            name: guestInfo?.name || result.user.displayName || '',
             email: result.user.email || '',
-            phone: result.user.phoneNumber || '',
-            bloodGroup: '',
+            phone: guestInfo?.phone || result.user.phoneNumber || '',
+            bloodGroup: guestInfo?.bloodGroup || '',
             photoURL: result.user.photoURL || 'https://api.dicebear.com/7.x/bottts/svg?seed=bloodhero&backgroundColor=fee2e2',
             division: '',
             district: '',
             upazila: '',
             union: '',
             area: '',
-            isProfileComplete: false,
+            isProfileComplete: Boolean(guestInfo?.name && guestInfo?.bloodGroup && guestInfo?.phone),
             createdAt: new Date().toISOString(),
             lastDonationDate: '',
             donationHistory: [],
@@ -564,6 +811,16 @@ const handleGoogleSignIn = async () => {
             donationCount: 0
           };
           await setDoc(profileRef, initialDonorData);
+        } else if (guestInfo && guestInfo.bloodGroup && guestInfo.phone) {
+          const existing = profileSnap.data();
+          if (!existing.bloodGroup || !existing.phone) {
+            await updateDoc(profileRef, {
+              name: existing.name || guestInfo.name,
+              bloodGroup: existing.bloodGroup || guestInfo.bloodGroup,
+              phone: existing.phone || guestInfo.phone,
+              isProfileComplete: true
+            });
+          }
         }
       }
       return !!result.user;
@@ -571,16 +828,18 @@ const handleGoogleSignIn = async () => {
       if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
         console.log('Sign-in cancelled by user:', error.message);
       } else {
-        console.error('Sign-in error:', error);
+        console.warn('Sign-in notice:', error?.code || error);
       }
       if (error.code === 'auth/popup-blocked') {
         alert('আপনার ব্রাউজারে পপআপ ব্লক করা আছে। অনুগ্রহ করে পপআপ এলাউ করুন অথবা ক্রোম ব্রাউজার দিয়ে সরাসরি ওপেন করুন।');
       } else if (error.code === 'auth/unauthorized-domain') {
         alert('এই ডোমেইনটি (Domain) ফায়ারবেস অথেন্টিকেশন সেকশনে (Authorized Domains) যুক্ত করা নেই। অনুগ্রহ করে অ্যাডমিনকে জানান।');
+      } else if (error.code === 'auth/network-request-failed') {
+        alert('নেটওয়ার্ক সংযোগ বা ইন্টারনেট ব্যবহারে সমস্যা হচ্ছে। অনুগ্রহ করে আপনার ইন্টারনেট কানেকশন ও পপআপ সেটিংস চেক করে আবার চেষ্টা করুন।');
       } else if (error.code === 'auth/cancelled-popup-request' || error.code === 'auth/popup-closed-by-user') {
         // User closed the popup, do nothing
       } else {
-        alert('সাইন ইন করতে সমস্যা হচ্ছে। সরাসরি ব্রাউজার দিয়ে amarbloodbank.netlify.app ওপেন করে ট্রাই করুন।');
+        alert('সাইন ইন করতে সমস্যা হচ্ছে। দয়া করে আপনার নেটওয়ার্ক চেক করে আবার চেষ্টা করুন।');
       }
       return false;
     }
@@ -660,13 +919,15 @@ const LoginView: React.FC = () => {
         await signInWithEmailAndPassword(auth, email, password);
       }
     } catch (error: any) {
-      console.error('Auth error:', error);
+      console.warn('Auth notice:', error?.code || error);
       if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password' || error.code === 'auth/invalid-credential') {
         alert('ভুল ইমেইল/নাম্বার বা পাসওয়ার্ড');
       } else if (error.code === 'auth/email-already-in-use') {
         alert('এই ইমেইল বা নাম্বার দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা হয়েছে');
+      } else if (error.code === 'auth/network-request-failed') {
+        alert('নেটওয়ার্ক সংযোগ সমস্যা! অনুগ্রহ করে আপনার ইন্টারনেট সার্ভিস বা ওয়াইফাই সংযোগ নিশ্চিত করে আবার চেষ্টা করুন।');
       } else {
-        alert('একটি সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।');
+        alert('একটি সমস্যা হয়েছে। অনুগ্রহ করে ইন্টারনেট বা নেটওয়ার্ক সংযোগ চেক করে আবার চেষ্টা করুন।');
       }
     } finally {
       setLoading(false);
@@ -781,8 +1042,47 @@ const LoginView: React.FC = () => {
 
 export default function App() {
   const [user, setUser] = useState(auth.currentUser);
+  const [theme, setTheme] = useState<'light' | 'dark' | 'sepia'>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('app_theme') as 'light' | 'dark' | 'sepia';
+      if (saved) return saved;
+      if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        return 'dark';
+      }
+    }
+    return 'light';
+  });
+
+  useEffect(() => {
+    document.body.classList.remove('theme-light', 'theme-dark', 'theme-sepia');
+    document.body.classList.add(`theme-${theme}`);
+    localStorage.setItem('app_theme', theme);
+  }, [theme]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (e: MediaQueryListEvent) => {
+      if (!localStorage.getItem('app_theme_manual')) {
+        setTheme(e.matches ? 'dark' : 'light');
+      }
+    };
+    if (mediaQuery.addEventListener) {
+      mediaQuery.addEventListener('change', handleChange);
+      return () => mediaQuery.removeEventListener('change', handleChange);
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    setTheme(prev => {
+      const next = prev === 'light' ? 'dark' : prev === 'dark' ? 'sepia' : 'light';
+      localStorage.setItem('app_theme_manual', 'true');
+      return next;
+    });
+  };
+
   const [view, setView] = useState<'home' | 'list' | 'requests' | 'profile' | 'admin' | 'referrals'>('home');
-  const [donors, setDonors] = useState<Donor[]>([]);
+  const [donors, setDonors] = useState<Donor[]>(INITIAL_DONORS);
   const [showInAppBrowserWarning, setShowInAppBrowserWarning] = useState(false);
 
   useEffect(() => {
@@ -815,6 +1115,59 @@ export default function App() {
   }, []);
   const [bloodRequests, setBloodRequests] = useState<BloodRequest[]>([]);
   const [myProfile, setMyProfile] = useState<Donor | null>(null);
+  const [guestBasicInfo, setGuestBasicInfo] = useState<{ name: string; bloodGroup: string; phone: string } | null>(() => {
+    try {
+      const saved = localStorage.getItem('guest_basic_info');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [showBasicInfoModal, setShowBasicInfoModal] = useState(false);
+
+  const currentActiveUser = myProfile || guestBasicInfo;
+  const isBasicInfoSubmitted = hasSubmittedBasicInfo(currentActiveUser);
+
+  useEffect(() => {
+    if (!isBasicInfoSubmitted) {
+      setShowBasicInfoModal(true);
+    }
+  }, [isBasicInfoSubmitted]);
+
+  const handleBasicInfoSubmit = async (data: { name: string; bloodGroup: string; phone: string }) => {
+    localStorage.setItem('guest_basic_info', JSON.stringify(data));
+    setGuestBasicInfo(data);
+
+    if (user) {
+      try {
+        const donorRef = doc(db, 'donors', user.uid);
+        const currentDocSnap = await getDoc(donorRef);
+        const existingData = currentDocSnap.exists() ? currentDocSnap.data() : {};
+
+        const updatedData: Partial<Donor> = {
+          ...existingData,
+          uid: user.uid,
+          name: data.name,
+          bloodGroup: data.bloodGroup,
+          phone: data.phone,
+          isProfileComplete: true,
+          updatedAt: new Date().toISOString()
+        };
+
+        if (!existingData.createdAt) {
+          updatedData.createdAt = new Date().toISOString();
+        }
+
+        await setDoc(donorRef, updatedData, { merge: true });
+        setMyProfile(updatedData as Donor);
+      } catch (err) {
+        console.error('Error saving basic info to Firestore:', err);
+      }
+    }
+
+    confetti({ particleCount: 120, spread: 70, origin: { y: 0.6 } });
+    setShowBasicInfoModal(false);
+  };
   const [filterBloodGroup, setFilterBloodGroup] = useState<string>('All');
   const [filterDivision, setFilterDivision] = useState<string>('All');
   const [filterDistrict, setFilterDistrict] = useState<string>('All');
@@ -1032,9 +1385,14 @@ export default function App() {
   // Expose toggle to window for SideMenu access
   useEffect(() => {
     (window as any).toggleHealthTips = () => setShowHealthTips(true);
-    return () => { delete (window as any).toggleHealthTips; };
+    (window as any).openFacebookGroupPopup = () => setShowFacebookPopup(true);
+    return () => { 
+      delete (window as any).toggleHealthTips; 
+      delete (window as any).openFacebookGroupPopup;
+    };
   }, []);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [showFacebookPopup, setShowFacebookPopup] = useState(true);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [showQRScanner, setShowQRScanner] = useState(false);
   const [showSetupModal, setShowSetupModal] = useState(false);
@@ -1145,6 +1503,8 @@ export default function App() {
     };
   }, []);
   const [visitorCount, setVisitorCount] = useState(0);
+  const [isVisitorLoaded, setIsVisitorLoaded] = useState(false);
+  const [isDonorsLoaded, setIsDonorsLoaded] = useState(false);
   const [showAdminPasswordPrompt, setShowAdminPasswordPrompt] = useState(false);
   const [adminEmailValue, setAdminEmailValue] = useState('');
   const [adminPasswordValue, setAdminPasswordValue] = useState('');
@@ -1230,90 +1590,18 @@ export default function App() {
     if (!user) return;
     
     const seedNewDonors = async () => {
-      if (localStorage.getItem('new_donors_seeded_v2') === 'true') return;
+      if (localStorage.getItem('initial_83_donors_seeded_v3') === 'true') return;
       
-      const newDonors: Donor[] = [
-        {
-          name: "Mutasim Billah",
-          email: "mmutasim493@gmail.com",
-          phone: "01953624014",
-          bloodGroup: "A+",
-          division: "ময়মনসিংহ",
-          district: "ময়মনসিংহ",
-          upazila: "ঈশ্বরগঞ্জ",
-          union: "জাটিয়া",
-          area: "পানান",
-          facebookURL: "https://www.facebook.com/share/1EMyanmrqB/",
-          photoURL: "/src/assets/images/mutasim_billah_photo_1783540626185.jpg",
-          uid: "ackVR0NO2BeKGQOgDM6Rm4xtok43",
-          lastDonationDate: "",
-          donationHistory: [],
-          isProfileComplete: true
-        },
-        {
-          name: "Muhammad Mahin Mahmud",
-          email: "muhammadmahinmahmud@gmail.com",
-          phone: "01758-837921",
-          bloodGroup: "A+",
-          division: "ময়মনসিংহ",
-          district: "ময়মনসিংহ",
-          upazila: "মুক্তাগাছা",
-          union: "কুমারগাতা",
-          area: "ঘোষবাড়ী",
-          facebookURL: "https://www.facebook.com/profile.php?id=61566499597359",
-          photoURL: "https://lh3.googleusercontent.com/a/ACg8ocJpAK-eDov91Tk32PzCZSlD-L0_R_tmEYESPzdceLDQ5ySG0-M=s96-c",
-          uid: "mbfDcJEJ77eEoLYXrmwbY6Kq9po2",
-          lastDonationDate: "",
-          donationHistory: [],
-          isProfileComplete: true
-        },
-        {
-          name: "Jahangir Alam",
-          email: "jahangir199626@gmail.com",
-          phone: "01400563014",
-          bloodGroup: "O+",
-          division: "ময়মনসিংহ",
-          district: "ময়মনসিংহ",
-          upazila: "মুক্তাগাছা",
-          union: "কুমারগাতা",
-          area: "সোনাপুর",
-          facebookURL: "https://www.facebook.com/jahangir.alam.804095",
-          photoURL: "/src/assets/images/jahangir_alam_photo_1783540613607.jpg",
-          uid: "uETn2tPLwLgsS9BMS5Xz6bZriQl1",
-          lastDonationDate: "",
-          donationHistory: [],
-          isProfileComplete: true
-        },
-        {
-          name: "Sazzatul Islam Sourob",
-          email: "sazzatulislamsourob@gmail.com",
-          phone: "01660157660",
-          bloodGroup: "O+",
-          division: "ময়মনসিংহ",
-          district: "ময়মনসিংহ",
-          upazila: "মুক্তাগাছা",
-          union: "কুমারগাতা",
-          area: "ঘোষবাড়ী",
-          facebookURL: "https://www.facebook.com/souw.rob.2025",
-          photoURL: "/src/assets/images/sazzatul_islam_sourob_photo_1783540597496.jpg",
-          uid: "yrfwOzQXnrWjmxEJKQcOq0CLKEC3",
-          lastDonationDate: "",
-          donationHistory: [],
-          isProfileComplete: true
-        }
-      ];
-
       try {
-        console.log("Auto-seeding requested donors to Firestore...");
-        for (const donor of newDonors) {
+        console.log("Auto-seeding 83 requested donors to Firestore...");
+        for (const donor of INITIAL_DONORS) {
           const docRef = doc(db, 'donors', donor.uid);
           await setDoc(docRef, donor, { merge: true });
-          console.log(`Auto-seeded requested donor: ${donor.name}`);
         }
-        localStorage.setItem('new_donors_seeded_v2', 'true');
-        console.log("Auto-seeding of new donors successfully complete.");
+        localStorage.setItem('initial_83_donors_seeded_v3', 'true');
+        console.log("Auto-seeding of 83 donors successfully complete.");
       } catch (err) {
-        console.error("Error auto-seeding new donors client-side:", err);
+        console.error("Error auto-seeding 83 donors client-side:", err);
       }
     };
 
@@ -1344,27 +1632,51 @@ export default function App() {
             // Handle case where document doesn't exist yet
             setVisitorCount(0);
         }
-    }, (error) => handleFirestoreError(error, OperationType.GET, 'siteStats/main'));
+        setIsVisitorLoaded(true);
+    }, (error) => {
+        handleFirestoreError(error, OperationType.GET, 'siteStats/main');
+        setIsVisitorLoaded(true);
+    });
 
-    return () => unsubStats();
+    // Safety fallback timer for data loading
+    const timer = setTimeout(() => {
+      setIsVisitorLoaded(true);
+      setIsDonorsLoaded(true);
+    }, 2500);
+
+    return () => {
+      unsubStats();
+      clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {
+    // Combine list with INITIAL_DONORS so all 83 donors are always present
+    const combineWithInitial = (list: Donor[]) => {
+      const map = new Map<string, Donor>();
+      INITIAL_DONORS.forEach(d => map.set(d.uid, d));
+      list.forEach(d => map.set(d.uid, d));
+      return Array.from(map.values());
+    };
+
     // Load cached donors if offline or initial load
-    const cachedDonors = localStorage.getItem('cachedDonors');
-    if (cachedDonors) {
+    const cachedDonorsStr = localStorage.getItem('cachedDonors');
+    let loadedCache: Donor[] = [];
+    if (cachedDonorsStr) {
       try {
-        setDonors(JSON.parse(cachedDonors));
+        loadedCache = JSON.parse(cachedDonorsStr);
       } catch (e) {
         console.error('Failed to parse cached donors', e);
       }
     }
 
+    setDonors(combineWithInitial(loadedCache));
+
     if (!user) {
-      if (!cachedDonors) setDonors([]);
       setBloodRequests([]);
       setMyProfile(null);
       setHasRedirectedForCompletion(false);
+      setIsDonorsLoaded(true);
       return;
     }
 
@@ -1395,17 +1707,16 @@ export default function App() {
         } as Donor;
       });
 
-      // Sort donors by newest first (createdAt descending)
-      fetchedDonors.sort((a, b) => {
-        const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return dateB - dateA;
-      });
+      const allDonors = combineWithInitial(fetchedDonors);
 
-      setDonors(fetchedDonors);
+      // Sort donors by newest first (createdAt descending)
+      allDonors.sort((a, b) => getDonorTimestamp(b) - getDonorTimestamp(a));
+
+      setDonors(allDonors);
+      setIsDonorsLoaded(true);
       try {
-        // Optimize cache: only store essential fields and limit count to prevent QuotaExceededError
-        const optimizedCache = fetchedDonors.slice(0, 500).map(d => ({
+        // Optimize cache: store essential fields
+        const optimizedCache = allDonors.slice(0, 500).map(d => ({
           id: d.id,
           uid: d.uid,
           name: d.name,
@@ -1426,7 +1737,10 @@ export default function App() {
         console.warn('LocalStorage quota exceeded for cachedDonors, clearing cache...', e);
         localStorage.removeItem('cachedDonors');
       }
-    }, (error) => handleFirestoreError(error, OperationType.LIST, 'donors'));
+    }, (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'donors');
+      setIsDonorsLoaded(true);
+    });
 
     // Real-time listener for blood requests
     const unsubRequests = onSnapshot(collection(db, 'requests'), (snapshot) => {
@@ -1492,8 +1806,10 @@ export default function App() {
     }
   };
 
+  const validDonors = donors;
+
   const filteredDonors = (() => {
-    let list = donors.filter(d => {
+    let list = validDonors.filter(d => {
       if (selectedDonorUid) return d.uid === selectedDonorUid;
       const matchesGroup = filterBloodGroup === 'All' || d.bloodGroup === filterBloodGroup;
       const matchesDivision = filterDivision === 'All' || d.division === filterDivision;
@@ -1509,6 +1825,8 @@ export default function App() {
         (d.district && d.district.toLowerCase().includes(searchTerm.toLowerCase()));
       return matchesGroup && matchesDivision && matchesDistrict && matchesUpazila && matchesUnion && matchesArea && matchesSearch;
     });
+
+    list = [...list].sort((a, b) => getDonorTimestamp(b) - getDonorTimestamp(a));
 
     if (isGeoActive && userLocation) {
       const cleanName = (str: string): string => {
@@ -1563,9 +1881,7 @@ export default function App() {
         };
         const scoreDiff = getScore(b) - getScore(a);
         if (scoreDiff !== 0) return scoreDiff;
-        const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return dateB - dateA;
+        return getDonorTimestamp(b) - getDonorTimestamp(a);
       });
     }
 
@@ -1592,8 +1908,11 @@ export default function App() {
   const handleDeleteRequest = async (id: string) => {
     try {
       await deleteDoc(doc(db, 'requests', id));
-    } catch (error) {
+      setBloodRequests(prev => prev.filter(r => r.id !== id));
+    } catch (error: any) {
       console.error("Error deleting request:", error);
+      handleFirestoreError(error, OperationType.DELETE, `requests/${id}`);
+      alert('রিকোয়েস্টটি ডিলিট করতে সমস্যা হয়েছে: ' + (error?.message || 'অনুগ্রহ করে আবার চেষ্টা করুন'));
     }
   };
 
@@ -1631,11 +1950,24 @@ export default function App() {
           <div className="flex items-center gap-2">
             <span className="animate-pulse">⚠️</span>
             <span>
-              {connectionError?.includes('Quota limit exceeded')
-                ? "ডাটাবেস কোটা শেষ হয়েছে (Quota Exceeded)। ফ্রি টায়ারে আর এক্সেস নেই, অনুগ্রহ করে আগামীকাল আবার চেষ্টা করুন।"
-                : isOffline 
-                  ? "ইন্টারনেট সংযোগ নেই! অনুগ্রহ করে আপনার ইন্টারনেট কানেকশন চেক করুন।" 
-                  : "ডাটাবেজ সংযোগে সমস্যা হচ্ছে! (প্রক্সি বা বিজ্ঞাপন ব্লকার সংযোগ ব্লক করতে পারে)"}
+              {connectionError?.includes('Quota limit exceeded') || connectionError?.includes('resource-exhausted') || connectionError?.includes('Quota exceeded') ? (
+                <span>
+                  ডাটাবেস কোটা শেষ হয়েছে (Quota Limit Exceeded)। ফ্রি টায়ারের দৈনিক সীমা শেষ হয়ে গেছে, অনুগ্রহ করে আগামীকাল চেষ্টা করুন অথবা{' '}
+                  <a
+                    href="https://console.firebase.google.com/project/gen-lang-client-0702700039/firestore/databases/ai-studio-fadf3f64-e65a-4227-8817-3c12e99be028/data?openUpgradeDialog=true"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline text-yellow-100 hover:text-white font-bold ml-1"
+                  >
+                    Firebase Console-এ আপগ্রেড করুন
+                  </a>
+                  ।
+                </span>
+              ) : isOffline ? (
+                "ইন্টারনেট সংযোগ নেই! অনুগ্রহ করে আপনার ইন্টারনেট কানেকশন চেক করুন।"
+              ) : (
+                "ডাটাবেজ সংযোগে সমস্যা হচ্ছে! (প্রক্সি বা বিজ্ঞাপন ব্লকার সংযোগ ব্লক করতে পারে)"
+              )}
             </span>
           </div>
           <button 
@@ -1741,7 +2073,7 @@ export default function App() {
       ) : (
         <>
           <header className="bg-white/80 backdrop-blur-md sticky top-0 z-50 transition-colors border-b border-gray-100">
-            <div className="max-w-3xl mx-auto px-5 py-3 flex items-center justify-between gap-4">
+            <div className="max-w-3xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
               {/* Left: Branding */}
               <div 
                 className="flex items-center gap-3 cursor-pointer group flex-1 min-w-0" 
@@ -1756,32 +2088,53 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Right: Profile Toggle & Admin */}
-              <div className="flex items-center gap-3 shrink-0">
+              {/* Right: Profile Toggle & Theme Switcher */}
+              <div className="flex items-center gap-2.5 shrink-0">
                  <button 
                    onClick={() => setShowHealthTips(true)} 
                    className="hidden sm:flex items-center gap-2 bg-blue-50 text-blue-600 px-3 py-2 rounded-xl text-xs font-bold hover:bg-blue-100 transition-colors"
                  >
                    💡 হেলথ টিপস
                  </button>
+
+                 {/* Theme Switcher Button (Replaces Admin Panel Button) */}
+                 <button 
+                    onClick={toggleTheme}
+                    className={`p-2 sm:p-2.5 rounded-2xl transition-all active:scale-90 flex items-center gap-1.5 font-bold text-xs shadow-xs border ${
+                      theme === 'dark' 
+                        ? 'bg-slate-800 text-amber-300 border-slate-700 hover:bg-slate-700' 
+                        : theme === 'sepia' 
+                        ? 'bg-[#e8dec0] text-[#5c4731] border-[#d8cca8] hover:bg-[#decfa8]' 
+                        : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-red-50 hover:text-red-600'
+                    }`}
+                    title={theme === 'light' ? 'লাইট মোড (ডার্কে পরিবর্তন করুন)' : theme === 'dark' ? 'ডার্ক মোড (সেপিয়ায় পরিবর্তন করুন)' : 'সেপিয়া মোড (লাইটে পরিবর্তন করুন)'}
+                 >
+                    {theme === 'light' && (
+                      <>
+                        <Sun size={18} className="text-amber-500 fill-amber-400 shrink-0" />
+                        <span className="text-[11px] font-black hidden sm:inline">লাইট</span>
+                      </>
+                    )}
+                    {theme === 'dark' && (
+                      <>
+                        <Moon size={18} className="text-indigo-400 fill-indigo-400 shrink-0" />
+                        <span className="text-[11px] font-black hidden sm:inline">ডার্ক</span>
+                      </>
+                    )}
+                    {theme === 'sepia' && (
+                      <>
+                        <Coffee size={18} className="text-amber-800 fill-amber-700 shrink-0" />
+                        <span className="text-[11px] font-black hidden sm:inline">সেপিয়া</span>
+                      </>
+                    )}
+                 </button>
+
                  {user ? (
-                   <div className="flex items-center gap-3">
-                     <button 
-                        onClick={() => {
-                            if (isAdminAuth) setView('admin');
-                            else setShowAdminPasswordPrompt(true);
-                        }}
-                        className="p-2.5 bg-gray-50 border border-gray-100 rounded-2xl text-gray-400 hover:text-red-600 hover:bg-red-50 transition-all active:scale-90"
-                        title="Admin Panel"
-                     >
-                        <ShieldCheck size={20} />
-                     </button>
-                     <div 
-                        className="cursor-pointer transform active:scale-90 transition-all border-2 border-red-50 rounded-full p-0.5 hover:border-red-200" 
-                        onClick={() => setView(view === 'profile' ? 'home' : 'profile')}
-                     >
-                        <img src={myProfile?.photoURL || user?.photoURL || undefined} className="w-10 h-10 rounded-full object-cover shadow-sm bg-white" />
-                     </div>
+                   <div 
+                      className="cursor-pointer transform active:scale-90 transition-all border-2 border-red-50 rounded-full p-0.5 hover:border-red-200" 
+                      onClick={() => setView(view === 'profile' ? 'home' : 'profile')}
+                   >
+                      <img src={myProfile?.photoURL || user?.photoURL || undefined} className="w-10 h-10 rounded-full object-cover shadow-sm bg-white" />
                    </div>
                  ) : (
                    <button onClick={handleGoogleSignIn} className="text-xs bg-red-600 text-white px-5 py-2.5 rounded-2xl font-black shadow-lg shadow-red-100 active:scale-95 transition-all">লগইন</button>
@@ -1792,7 +2145,7 @@ export default function App() {
 
           {/* Sub-Header: Search & Filter (Full Width style) */}
           {user && view === 'list' && !selectedDonorUid && (
-            <div className="bg-gray-50/50 border-b border-gray-100 px-5 py-4 flex flex-col gap-3 max-w-3xl mx-auto w-full">
+            <div className="bg-gray-50/50 border-b border-gray-100 px-4 sm:px-6 lg:px-8 py-4 flex flex-col gap-3 max-w-4xl mx-auto w-full box-border">
               <div className="flex items-center justify-between">
                 <h2 className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">সার্চ ও ফিল্টার</h2>
                 <button 
@@ -1824,9 +2177,23 @@ export default function App() {
           )}
 
           <main className="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pb-24 box-border">
-            {view === 'home' && (
+            {view === 'home' && (!isVisitorLoaded || !isDonorsLoaded ? (
+              <div className="flex flex-col items-center justify-center py-28 space-y-6">
+                <div className="relative w-20 h-20">
+                  <div className="absolute inset-0 rounded-full border-4 border-red-200 animate-pulse"></div>
+                  <div className="absolute inset-0 rounded-full border-4 border-red-600 border-t-transparent animate-spin"></div>
+                  <div className="absolute inset-0 flex items-center justify-center text-red-600">
+                    <Droplet size={28} className="animate-bounce" />
+                  </div>
+                </div>
+                <div className="text-center space-y-2">
+                  <h3 className="text-lg font-black text-gray-900">হোম পেজ ও ভিউজ কাউন্ট লোড হচ্ছে...</h3>
+                  <p className="text-xs text-gray-500 font-bold">সকল ডাটা এবং ইউজার ভিজিট গণনা করা হচ্ছে, অনুগ্রহ করে অপেক্ষা করুন।</p>
+                </div>
+              </div>
+            ) : (
               <HomeView 
-                donorCount={donors.length}
+                donorCount={validDonors.length}
                 requestCount={bloodRequests.length}
                 visitorCount={visitorCount}
                 onViewList={() => setView('list')}
@@ -1841,7 +2208,7 @@ export default function App() {
                   setView('requests');
                 }}
               />
-            )}
+            ))}
             {view === 'referrals' && user ? <ReferralDashboard user={user} profile={myProfile} donors={donors} onBack={() => setView('home')} /> : 
              view === 'profile' && user ? <ProfileView user={user} profile={myProfile} onUpdate={setMyProfile} onViewChange={setView} donors={donors} bloodRequests={bloodRequests} refreshData={refreshData} onOpenAdmin={() => setView('admin')} onEditRequest={handleEditRequest} onDeleteRequest={handleDeleteRequest} completion={profileCompletion} onOpenSetup={() => setShowSetupModal(true)} /> : 
             !isProfileComplete ? (
@@ -1997,6 +2364,7 @@ export default function App() {
                                         onEdit={handleEditRequest}
                                         onDelete={handleDeleteRequest}
                                         currentUserId={user?.uid}
+                                        currentUserBloodGroup={myProfile?.bloodGroup}
                                         isBookmarked={bookmarks.includes(req.id!)}
                                         onToggleBookmark={handleToggleBookmark}
                                         onStartChat={(uid) => {
@@ -2169,6 +2537,28 @@ export default function App() {
 
                 {/* Donors List Section */}
                 <section>
+                    {!isBasicInfoSubmitted ? (
+                        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-red-100 shadow-xl text-center flex flex-col items-center gap-4 my-4">
+                            <div className="w-16 h-16 rounded-full bg-red-50 text-red-600 flex items-center justify-center border-2 border-red-100 shadow-inner">
+                                <Lock size={30} />
+                            </div>
+                            <div className="space-y-1.5 max-w-sm">
+                                <h3 className="text-lg font-black text-gray-900">
+                                    রক্তদাতাদের তালিকা সুরক্ষিত
+                                </h3>
+                                <p className="text-xs font-semibold text-gray-500 leading-relaxed">
+                                    অন্যান্য রক্তদাতাদের তালিকা দেখতে আগে আপনার নাম, রক্তের গ্রুপ ও ফোন নম্বর সাবমিট করুন।
+                                </p>
+                            </div>
+                            <button 
+                                onClick={() => setShowBasicInfoModal(true)}
+                                className="bg-gradient-to-r from-red-600 to-rose-600 text-white font-black py-3.5 px-6 rounded-2xl shadow-lg shadow-red-200 active:scale-95 transition-all flex items-center gap-2 text-sm mt-1"
+                            >
+                                <Droplet size={18} />
+                                <span>মৌলিক তথ্য জমা দিন</span>
+                            </button>
+                        </div>
+                    ) : (
                     <div className="flex flex-col gap-8">
                         {selectedDonorUid ? (
                             <div className="space-y-6">
@@ -2181,15 +2571,16 @@ export default function App() {
                                         সকলের তালিকা দেখুন
                                     </button>
                                 </div>
-                                <div className="grid gap-4">
+                                <div className="grid gap-4 w-full">
                                     {filteredDonors.map(donor => (
-                                        <div key={donor.uid}>
+                                        <div key={donor.uid} className="w-full min-w-0 box-border">
                                         <motion.div
-                                            layout
-                                            initial={{ opacity: 0, scale: 0.9 }}
-                                            animate={{ opacity: 1, scale: 1 }}
-                                            exit={{ opacity: 0, scale: 0.9 }}
+                                            layout="position"
+                                            initial={{ opacity: 0, y: 10 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            exit={{ opacity: 0, y: -10 }}
                                             transition={{ duration: 0.2 }}
+                                            className="w-full min-w-0 box-border"
                                         >
                                             <DonorCard donor={donor} showDetails={!!user} isMe={donor.uid === user?.uid} onProfileClick={setSelectedDonorUid} onIncompleteContactClick={() => setShowCompletionPrompt(true)} />
                                         </motion.div>
@@ -2236,6 +2627,8 @@ export default function App() {
                                     )}
                                 </div>
 
+                                
+
                                 <div className="flex gap-2 overflow-x-auto pb-4 scrollbar-hide">
                                     {['All', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(group => (
                                         <button
@@ -2270,9 +2663,20 @@ export default function App() {
                            </div>
                         ) : (() => {
                             const available = filteredDonors.filter(d => {
+                                if (!hasSubmittedBasicInfo(d)) return false;
+                                const phone = d.phone ? d.phone.trim() : '';
+                                const hasPhone = phone !== '' && !phone.includes('XXXXXXXXX');
+                                const hasFb = d.facebookURL && d.facebookURL.trim() !== '';
+                                const hasWa = d.whatsapp && d.whatsapp.trim() !== '';
+                                const hasEmail = d.email && d.email.trim() !== '';
+                                const hasContact = hasPhone || hasFb || hasWa || hasEmail;
+                                if (!hasContact) return false;
+
                                 const lastDate = d.donationHistory?.length > 0 ? d.donationHistory[d.donationHistory.length - 1] : d.lastDonationDate;
                                 if (!lastDate) return true;
-                                const diff = new Date().getTime() - new Date(lastDate).getTime();
+                                const time = new Date(lastDate).getTime();
+                                if (isNaN(time)) return true;
+                                const diff = new Date().getTime() - time;
                                 return (diff / (1000 * 3600 * 24)) >= 90;
                             });
 
@@ -2284,15 +2688,16 @@ export default function App() {
                                         <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                                         রক্ত দিতে পারবে ({available.length})
                                     </h3>
-                                    <div className="grid gap-4">
+                                    <div className="grid gap-4 w-full">
                                         {available.map(donor => (
                                             <motion.div
-                                                layout
+                                                layout="position"
                                                 key={donor.uid}
-                                                initial={{ opacity: 0, scale: 0.9 }}
-                                                animate={{ opacity: 1, scale: 1 }}
-                                                exit={{ opacity: 0, scale: 0.9 }}
+                                                initial={{ opacity: 0, y: 10 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                exit={{ opacity: 0, y: -10 }}
                                                 transition={{ duration: 0.2 }}
+                                                className="w-full min-w-0 box-border"
                                             >
                                                 <DonorCard donor={donor} showDetails={!!user} isMe={donor.uid === user?.uid} onProfileClick={setSelectedDonorUid} onIncompleteContactClick={() => setShowCompletionPrompt(true)} />
                                             </motion.div>
@@ -2305,9 +2710,20 @@ export default function App() {
                         {/* unavailable grouping */}
                         {(() => {
                             const unavailable = filteredDonors.filter(d => {
+                                if (!hasSubmittedBasicInfo(d)) return true;
+                                const phone = d.phone ? d.phone.trim() : '';
+                                const hasPhone = phone !== '' && !phone.includes('XXXXXXXXX');
+                                const hasFb = d.facebookURL && d.facebookURL.trim() !== '';
+                                const hasWa = d.whatsapp && d.whatsapp.trim() !== '';
+                                const hasEmail = d.email && d.email.trim() !== '';
+                                const hasContact = hasPhone || hasFb || hasWa || hasEmail;
+                                if (!hasContact) return true;
+
                                 const lastDate = d.donationHistory?.length > 0 ? d.donationHistory[d.donationHistory.length - 1] : d.lastDonationDate;
                                 if (!lastDate) return false;
-                                const diff = new Date().getTime() - new Date(lastDate).getTime();
+                                const time = new Date(lastDate).getTime();
+                                if (isNaN(time)) return false;
+                                const diff = new Date().getTime() - time;
                                 return (diff / (1000 * 3600 * 24)) < 90;
                             });
 
@@ -2319,15 +2735,16 @@ export default function App() {
                                         <span className="w-2 h-2 rounded-full bg-amber-500"></span>
                                         রক্ত দিতে পারবে না ({unavailable.length})
                                     </h3>
-                                    <div className="grid gap-4 opacity-70">
+                                    <div className="grid gap-4 opacity-70 w-full">
                                         {unavailable.map(donor => (
                                             <motion.div
-                                                layout
+                                                layout="position"
                                                 key={donor.uid}
-                                                initial={{ opacity: 0, scale: 0.9 }}
-                                                animate={{ opacity: 1, scale: 1 }}
-                                                exit={{ opacity: 0, scale: 0.9 }}
+                                                initial={{ opacity: 0, y: 10 }}
+                                                animate={{ opacity: 1, y: 0 }}
+                                                exit={{ opacity: 0, y: -10 }}
                                                 transition={{ duration: 0.2 }}
+                                                className="w-full min-w-0 box-border"
                                             >
                                                 <DonorCard donor={donor} showDetails={!!user} isMe={donor.uid === user?.uid} onProfileClick={setSelectedDonorUid} onIncompleteContactClick={() => setShowCompletionPrompt(true)} />
                                             </motion.div>
@@ -2347,6 +2764,7 @@ export default function App() {
                             </div>
                         )}
                     </div>
+                    )}
                 </section>
             </div>
         }
@@ -2425,6 +2843,75 @@ export default function App() {
 
           <HealthTipsModal isOpen={showHealthTips} onClose={() => setShowHealthTips(false)} />
 
+          {/* Facebook Group Popup Bar / Modal */}
+          <AnimatePresence>
+            {showFacebookPopup && (
+              <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center p-3 sm:p-4 pointer-events-none">
+                <motion.div 
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setShowFacebookPopup(false)}
+                  className="absolute inset-0 bg-black/50 backdrop-blur-[2px] pointer-events-auto"
+                />
+                <motion.div 
+                  initial={{ y: 50, opacity: 0, scale: 0.95 }}
+                  animate={{ y: 0, opacity: 1, scale: 1 }}
+                  exit={{ y: 50, opacity: 0, scale: 0.95 }}
+                  transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+                  className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-blue-100 p-5 sm:p-6 pointer-events-auto overflow-hidden"
+                >
+                  {/* Decorative background glow */}
+                  <div className="absolute -top-12 -right-12 w-32 h-32 bg-blue-400/10 rounded-full blur-2xl pointer-events-none" />
+                  
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-2xl bg-blue-50 flex items-center justify-center text-[#1877F2] shadow-sm border border-blue-100/50">
+                        <Facebook size={26} className="fill-[#1877F2]/10" />
+                      </div>
+                      <div>
+                        <h3 className="text-base sm:text-lg font-black text-gray-900 tracking-tight">ফেসবুক গ্রুপ</h3>
+                        <p className="text-xs text-gray-500 font-medium">আমাদের অফিসিয়াল কমিউনিটিতে যুক্ত থাকুন</p>
+                      </div>
+                    </div>
+                    <button 
+                      onClick={() => setShowFacebookPopup(false)}
+                      className="p-2 hover:bg-gray-100 rounded-full text-gray-400 hover:text-gray-700 transition-colors"
+                      title="বন্ধ করুন"
+                    >
+                      <X size={20} />
+                    </button>
+                  </div>
+
+                  <div className="bg-blue-50/60 rounded-2xl p-4 border border-blue-100/60 mb-5">
+                    <p className="text-xs sm:text-sm font-bold text-gray-800 leading-relaxed text-center">
+                      রক্তদানের আপডেট, জরুরি রক্তের অনুরোধ ও বিভিন্ন সাহায্য পেতে আমাদের ব্লাড ব্যাংক ফেসবুক গ্রুপে জয়েন করুন।
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <a
+                      href="https://www.facebook.com/groups/795930106910671/?ref=share&mibextid=NSMWBT"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setShowFacebookPopup(false)}
+                      className="flex-1 bg-[#1877F2] hover:bg-[#166fe5] text-white font-black py-3 px-4 rounded-xl shadow-lg shadow-blue-500/25 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm"
+                    >
+                      <Facebook size={18} />
+                      <span>Facebook গ্রুপ জয়েন করুন</span>
+                    </a>
+                    <button
+                      onClick={() => setShowFacebookPopup(false)}
+                      className="bg-gray-100 hover:bg-gray-200 text-gray-600 font-bold py-3 px-4 rounded-xl text-sm transition-all"
+                    >
+                      পরে
+                    </button>
+                  </div>
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
+
           <FeedbackModal 
             isOpen={showFeedbackModal} 
             onClose={() => setShowFeedbackModal(false)} 
@@ -2457,6 +2944,23 @@ export default function App() {
               }}
             />
           )}
+
+          <BasicInfoModal
+            isOpen={showBasicInfoModal}
+            onClose={() => {
+              if (isBasicInfoSubmitted) {
+                setShowBasicInfoModal(false);
+              }
+            }}
+            initialData={{
+              name: myProfile?.name || user?.displayName || guestBasicInfo?.name || '',
+              bloodGroup: myProfile?.bloodGroup || guestBasicInfo?.bloodGroup || '',
+              phone: myProfile?.phone || user?.phoneNumber || guestBasicInfo?.phone || ''
+            }}
+            onSubmit={handleBasicInfoSubmit}
+            onGoogleSignIn={handleGoogleSignIn}
+            isLoggedIn={!!user}
+          />
 
           {/* Side Menu */}
           <SideMenu 
@@ -2742,7 +3246,7 @@ function ProfileView({
   refreshData: () => Promise<void>; 
   onOpenAdmin: () => void;
   onEditRequest: (req: BloodRequest) => void;
-  onDeleteRequest: (id: string) => void;
+  onDeleteRequest: (id: string) => Promise<void> | void;
   completion: number;
   onOpenSetup?: () => void;
 }) {
@@ -2770,11 +3274,7 @@ function ProfileView({
   const getReferralNumber = (uid: string) => {
     const registered = donors
       .filter(d => d.uid)
-      .sort((a, b) => {
-        const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return timeA - timeB;
-      });
+      .sort((a, b) => getDonorTimestamp(a) - getDonorTimestamp(b));
     const index = registered.findIndex(d => d.uid === uid);
     return index !== -1 ? (index + 1).toString() : '';
   };
@@ -2935,7 +3435,12 @@ function ProfileView({
 
   const handleSave = async () => {
     if (loading) return;
-    
+
+    if (formData.name && formData.name.trim() !== '' && !isBengaliName(formData.name.trim())) {
+      alert('অনুগ্রহ করে আপনার নাম শুধুমাত্র বাংলায় লিখুন');
+      return;
+    }
+
     // Validation
     const submittedUsername = formData.username || formData.ownReferralCode;
     if (!submittedUsername?.trim()) { alert('ইউজারনেম আবশ্যিক'); return; }
@@ -2969,8 +3474,20 @@ function ProfileView({
           formData.photoURL?.trim()
         );
 
+        // Sanitize & compress images if needed
+        let safePhotoURL = formData.photoURL;
+        let safeCoverURL = formData.coverURL;
+        if (safePhotoURL && safePhotoURL.length > 300000) {
+          safePhotoURL = await compressImage(safePhotoURL, 400, 400, 0.6);
+        }
+        if (safeCoverURL && safeCoverURL.length > 300000) {
+          safeCoverURL = await compressImage(safeCoverURL, 600, 300, 0.6);
+        }
+
         const updatedData: Donor = { 
           ...formData, 
+          photoURL: safePhotoURL,
+          coverURL: safeCoverURL,
           username: formattedUsername,
           ownReferralCode,
           referralCount: formData.referralCount || 0,
@@ -2978,7 +3495,9 @@ function ProfileView({
           isProfileComplete,
           createdAt: formData.createdAt || new Date().toISOString()
         };
-        await setDoc(doc(db, 'donors', user.uid), updatedData, { merge: true });
+
+        const docRef = doc(db, 'donors', user.uid);
+        await setDoc(docRef, updatedData, { merge: true });
 
         // Update referrer's count if applicable
         if (formData.referredBy && !profile?.referredBy) {
@@ -3002,8 +3521,14 @@ function ProfileView({
                 const referrerRef = doc(db, 'donors', referrerDoc.uid);
                 await updateDoc(referrerRef, {
                     referralCount: increment(1)
-                });
+                }).catch(e => console.warn('Referrer update warning:', e));
             }
+        }
+
+        try {
+          localStorage.removeItem(`draft_profile_data_${user.uid}`);
+        } catch (e) {
+          console.warn('LocalStorage clear draft warning', e);
         }
 
         onUpdate(updatedData);
@@ -3014,7 +3539,9 @@ function ProfileView({
           origin: { y: 0.6 },
           colors: ['#ef4444', '#dc2626', '#fca5a5']
         });
-        await refreshData();
+
+        // Non-blocking background refresh
+        refreshData().catch(err => console.warn('Background refresh error:', err));
     } catch(error) {
         handleFirestoreError(error, OperationType.WRITE, 'donors/' + user.uid);
     } finally {
@@ -3401,9 +3928,8 @@ function ProfileView({
                         onChange={e => setFormData({...formData, username: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '')})} 
                         className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-red-500 outline-none" 
                         placeholder="যেমন: rakib_123" 
-                        disabled={!!profile?.username}
                     />
-                    {profile?.username && <p className="text-[10px] text-amber-600 font-bold ml-1">একবার সেট করলে ইউজারনেম পরিবর্তন করা যায় না।</p>}
+                    <p className="text-[10px] text-emerald-600 font-bold ml-1">আপনি চাইলে আপনার ইউজারনেম পরিবর্তন করতে পারবেন (এভেলেবল থাকা সাপেক্ষে)।</p>
                 </div>
                 <div className="flex flex-col gap-1">
                     <label className="text-[10px] text-gray-400 ml-1 font-bold">পুরো নাম <span className="text-red-500">*</span></label>
@@ -3591,80 +4117,182 @@ function ProfileView({
                     />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div className="flex flex-col gap-1">
-                        <label className="text-[10px] text-gray-400 ml-1 font-bold">বিভাগ (ঐচ্ছিক)</label>
-                        <CustomSelect 
-                            label="বিভাগ"
-                            value={formData.division || ''}
-                            options={Object.keys(LOCATIONS)}
-                            onChange={val => setFormData({...formData, division: val, district: '', upazila: '', union: '', area: ''})}
-                            placeholder="বিভাগ"
-                        />
+                {/* Present Address Header & Inputs */}
+                <div className="border-t pt-3 mt-2">
+                    <p className="text-xs font-black text-red-600 uppercase tracking-wider mb-2">বর্তমান ঠিকানা</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+                        <div className="flex flex-col gap-1">
+                            <label className="text-[10px] text-gray-400 ml-1 font-bold">বিভাগ (ঐচ্ছিক)</label>
+                            <CustomSelect 
+                                label="বিভাগ"
+                                value={formData.division || ''}
+                                options={Object.keys(LOCATIONS)}
+                                onChange={val => setFormData({...formData, division: val, district: '', upazila: '', union: '', area: ''})}
+                                placeholder="বিভাগ"
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label className="text-[10px] text-gray-400 ml-1 font-bold">জেলা (ঐচ্ছিক)</label>
+                            <CustomSelect 
+                                label="জেলা"
+                                value={formData.district || ''}
+                                options={formData.division ? LOCATIONS[formData.division as keyof typeof LOCATIONS] : []}
+                                onChange={val => setFormData({...formData, district: val, upazila: '', union: '', area: ''})}
+                                placeholder="জেলা"
+                            />
+                        </div>
                     </div>
-                    <div className="flex flex-col gap-1">
-                        <label className="text-[10px] text-gray-400 ml-1 font-bold">জেলা (ঐচ্ছিক)</label>
-                        <CustomSelect 
-                            label="জেলা"
-                            value={formData.district || ''}
-                            options={formData.division ? LOCATIONS[formData.division as keyof typeof LOCATIONS] : []}
-                            onChange={val => setFormData({...formData, district: val, upazila: '', union: '', area: ''})}
-                            placeholder="জেলা"
-                        />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+                        <div className="flex flex-col gap-1">
+                            <label className="text-[10px] text-gray-400 ml-1 font-bold">উপজেলা (ঐচ্ছিক)</label>
+                            <CustomSelect 
+                                label="উপজেলা"
+                                value={formData.upazila || ''}
+                                options={formData.district ? (UPAZILAS[formData.district] || []) : []}
+                                onChange={val => setFormData({...formData, upazila: val, union: '', area: ''})}
+                                placeholder="উপজেলা"
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label className="text-[10px] text-gray-400 ml-1 font-bold">ইউনিয়ন/এলাকা (ঐচ্ছিক)</label>
+                            {formData.upazila && UNIONS[formData.upazila] ? (
+                                <CustomSelect 
+                                    label="ইউনিয়ন/এলাকা"
+                                    value={formData.union || ''}
+                                    options={UNIONS[formData.upazila]}
+                                    onChange={val => setFormData({...formData, union: val, area: ''})}
+                                    placeholder="ইউনিয়ন নির্বাচন করুন"
+                                />
+                            ) : (
+                                <input 
+                                    value={formData.union || ''} 
+                                    onChange={e => setFormData({...formData, union: e.target.value})} 
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500" 
+                                    placeholder="ইউনিয়ন" 
+                                />
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2 mb-2">
+                        <div className="flex flex-col gap-1">
+                            <label className="text-[10px] text-gray-400 ml-1 font-bold">এলাকা/গ্রাম (ঐচ্ছিক)</label>
+                            {formData.upazila === "মুক্তাগাছা" && formData.union && MUKTAGACHA_DATA[formData.union as keyof typeof MUKTAGACHA_DATA] ? (
+                                <CustomSelect 
+                                    label="এলাকা"
+                                    value={formData.area || ''}
+                                    options={MUKTAGACHA_DATA[formData.union as keyof typeof MUKTAGACHA_DATA]}
+                                    onChange={val => setFormData({...formData, area: val})}
+                                    placeholder="এলাকা"
+                                />
+                            ) : (
+                                <input 
+                                    value={formData.area || ''} 
+                                    onChange={e => setFormData({...formData, area: e.target.value})} 
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500" 
+                                    placeholder="এলাকা/গ্রাম" 
+                                />
+                            )}
+                        </div>
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div className="flex flex-col gap-1">
-                        <label className="text-[10px] text-gray-400 ml-1 font-bold">উপজেলা (ঐচ্ছিক)</label>
-                        <CustomSelect 
-                            label="উপজেলা"
-                            value={formData.upazila || ''}
-                            options={formData.district ? (UPAZILAS[formData.district] || []) : []}
-                            onChange={val => setFormData({...formData, upazila: val, union: '', area: ''})}
-                            placeholder="উপজেলা"
-                        />
+                {/* Permanent Address Header & Inputs */}
+                <div className="border-t pt-3 mt-2">
+                    <div className="flex items-center justify-between mb-2">
+                        <p className="text-xs font-black text-gray-700 uppercase tracking-wider">স্থায়ী ঠিকানা</p>
+                        <button 
+                            type="button"
+                            onClick={() => setFormData({
+                                ...formData, 
+                                permDivision: formData.division, 
+                                permDistrict: formData.district, 
+                                permUpazila: formData.upazila, 
+                                permUnion: formData.union, 
+                                permArea: formData.area 
+                            })}
+                            className="text-[11px] font-bold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 px-2.5 py-1 rounded-lg"
+                        >
+                            বর্তমান ঠিকানার মতোই
+                        </button>
                     </div>
-                    <div className="flex flex-col gap-1">
-                        <label className="text-[10px] text-gray-400 ml-1 font-bold">ইউনিয়ন/এলাকা (ঐচ্ছিক)</label>
-                        {formData.upazila && UNIONS[formData.upazila] ? (
-                            <CustomSelect 
-                                label="ইউনিয়ন/এলাকা"
-                                value={formData.union || ''}
-                                options={UNIONS[formData.upazila]}
-                                onChange={val => setFormData({...formData, union: val, area: ''})}
-                                placeholder="ইউনিয়ন নির্বাচন করুন"
-                            />
-                        ) : (
-                            <input 
-                                value={formData.union || ''} 
-                                onChange={e => setFormData({...formData, union: e.target.value})} 
-                                className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500" 
-                                placeholder="ইউনিয়ন" 
-                            />
-                        )}
-                    </div>
-                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-1 gap-2">
-                    <div className="flex flex-col gap-1">
-                        <label className="text-[10px] text-gray-400 ml-1 font-bold">এলাকা/গ্রাম (ঐচ্ছিক)</label>
-                        {formData.upazila === "মুক্তাগাছা" && formData.union && MUKTAGACHA_DATA[formData.union as keyof typeof MUKTAGACHA_DATA] ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+                        <div className="flex flex-col gap-1">
+                            <label className="text-[10px] text-gray-400 ml-1 font-bold">স্থায়ী বিভাগ (ঐচ্ছিক)</label>
                             <CustomSelect 
-                                label="এলাকা"
-                                value={formData.area || ''}
-                                options={MUKTAGACHA_DATA[formData.union as keyof typeof MUKTAGACHA_DATA]}
-                                onChange={val => setFormData({...formData, area: val})}
-                                placeholder="এলাকা"
+                                label="বিভাগ"
+                                value={formData.permDivision || ''}
+                                options={Object.keys(LOCATIONS)}
+                                onChange={val => setFormData({...formData, permDivision: val, permDistrict: '', permUpazila: '', permUnion: '', permArea: ''})}
+                                placeholder="বিভাগ"
                             />
-                        ) : (
-                            <input 
-                                value={formData.area || ''} 
-                                onChange={e => setFormData({...formData, area: e.target.value})} 
-                                className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500" 
-                                placeholder="এলাকা/গ্রাম" 
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label className="text-[10px] text-gray-400 ml-1 font-bold">স্থায়ী জেলা (ঐচ্ছিক)</label>
+                            <CustomSelect 
+                                label="জেলা"
+                                value={formData.permDistrict || ''}
+                                options={formData.permDivision ? LOCATIONS[formData.permDivision as keyof typeof LOCATIONS] : []}
+                                onChange={val => setFormData({...formData, permDistrict: val, permUpazila: '', permUnion: '', permArea: ''})}
+                                placeholder="জেলা"
                             />
-                        )}
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2">
+                        <div className="flex flex-col gap-1">
+                            <label className="text-[10px] text-gray-400 ml-1 font-bold">স্থায়ী উপজেলা (ঐচ্ছিক)</label>
+                            <CustomSelect 
+                                label="উপজেলা"
+                                value={formData.permUpazila || ''}
+                                options={formData.permDistrict ? (UPAZILAS[formData.permDistrict] || []) : []}
+                                onChange={val => setFormData({...formData, permUpazila: val, permUnion: '', permArea: ''})}
+                                placeholder="উপজেলা"
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <label className="text-[10px] text-gray-400 ml-1 font-bold">স্থায়ী ইউনিয়ন/এলাকা (ঐচ্ছিক)</label>
+                            {formData.permUpazila && UNIONS[formData.permUpazila] ? (
+                                <CustomSelect 
+                                    label="ইউনিয়ন/এলাকা"
+                                    value={formData.permUnion || ''}
+                                    options={UNIONS[formData.permUpazila]}
+                                    onChange={val => setFormData({...formData, permUnion: val, permArea: ''})}
+                                    placeholder="ইউনিয়ন নির্বাচন করুন"
+                                />
+                            ) : (
+                                <input 
+                                    value={formData.permUnion || ''} 
+                                    onChange={e => setFormData({...formData, permUnion: e.target.value})} 
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500" 
+                                    placeholder="ইউনিয়ন" 
+                                />
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2">
+                        <div className="flex flex-col gap-1">
+                            <label className="text-[10px] text-gray-400 ml-1 font-bold">স্থায়ী এলাকা/গ্রাম (ঐচ্ছিক)</label>
+                            {formData.permUpazila === "মুক্তাগাছা" && formData.permUnion && MUKTAGACHA_DATA[formData.permUnion as keyof typeof MUKTAGACHA_DATA] ? (
+                                <CustomSelect 
+                                    label="এলাকা"
+                                    value={formData.permArea || ''}
+                                    options={MUKTAGACHA_DATA[formData.permUnion as keyof typeof MUKTAGACHA_DATA]}
+                                    onChange={val => setFormData({...formData, permArea: val})}
+                                    placeholder="এলাকা"
+                                />
+                            ) : (
+                                <input 
+                                    value={formData.permArea || ''} 
+                                    onChange={e => setFormData({...formData, permArea: e.target.value})} 
+                                    className="p-2.5 border rounded-xl text-sm outline-none focus:ring-1 focus:ring-red-500" 
+                                    placeholder="এলাকা/গ্রাম" 
+                                />
+                            )}
+                        </div>
                     </div>
                 </div>
 
@@ -3739,17 +4367,29 @@ function ProfileView({
                   </div>
                 )}
                 <div>
-                   <p className="text-gray-500 text-xs mb-1">ঠিকানা</p>
+                   <p className="text-gray-500 text-xs mb-1">বর্তমান ঠিকানা</p>
                    <p className="font-bold text-gray-900 text-base">
-                     {formData.area}, {formData.union}
+                     {formData.area ? `${formData.area}, ` : ''}{formData.union ? `${formData.union}` : ''}
                      {(formData.upazila || formData.district || formData.division) && (
                        <span className="text-gray-500 font-medium">
-                         {formData.upazila && `, ${formData.upazila}`}
-                         {formData.district && `, ${formData.district}`}
+                         {[formData.upazila, formData.district, formData.division].filter(Boolean).map(x => `, ${x}`).join('')}
                        </span>
                      )}
                    </p>
                 </div>
+                {(formData.permDivision || formData.permDistrict || formData.permUpazila || formData.permUnion || formData.permArea) && (
+                  <div>
+                     <p className="text-gray-500 text-xs mb-1">স্থায়ী ঠিকানা</p>
+                     <p className="font-bold text-gray-900 text-base">
+                       {formData.permArea ? `${formData.permArea}, ` : ''}{formData.permUnion ? `${formData.permUnion}` : ''}
+                       {(formData.permUpazila || formData.permDistrict || formData.permDivision) && (
+                         <span className="text-gray-500 font-medium">
+                           {[formData.permUpazila, formData.permDistrict, formData.permDivision].filter(Boolean).map(x => `, ${x}`).join('')}
+                         </span>
+                       )}
+                     </p>
+                  </div>
+                )}
                 <div>
                    <p className="text-gray-500 text-xs mb-1">রক্তের গ্রুপ</p>
                    <p className="font-bold text-gray-900 text-base">{formData.bloodGroup}</p>
@@ -3842,6 +4482,7 @@ function ProfileView({
                                     onEdit={onEditRequest}
                                     onDelete={onDeleteRequest}
                                     currentUserId={user.uid}
+                                    currentUserBloodGroup={profile?.bloodGroup}
                                 />
                             ))
                         ) : (

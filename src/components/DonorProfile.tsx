@@ -2,11 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { doc, getDoc, collection, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from '@/src/lib/firebase';
 import { Donor, Review, Claim } from '@/src/types';
-import { Star, MapPin, History, ShieldCheck, ArrowLeft, Sparkles, User, MoreVertical, Share2, QrCode, Download, X, CheckCircle2, BadgeCheck, Phone } from 'lucide-react';
+import { Star, MapPin, History, ShieldCheck, ArrowLeft, Sparkles, User, MoreVertical, Share2, QrCode, Download, X, CheckCircle2, BadgeCheck, Phone, MessageCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import ReviewSection from './ReviewSection';
 import { getFacebookPhotoURL } from '../App';
 import ProfileQRCode from './ProfileQRCode';
+import { hasBlueBadge } from '../utils/profile';
 
 import { jsPDF } from 'jspdf';
 
@@ -604,12 +605,17 @@ const DonorProfile: React.FC<DonorProfileProps> = ({
             </div>
           </div>
 
-          <div className="mt-8">
-            <h2 className="text-2xl font-black text-gray-900 flex items-center justify-center gap-2 w-full max-w-full overflow-hidden">
+          <div className="mt-8 flex flex-col items-center">
+            <h2 className="text-2xl font-black text-gray-900 flex items-center justify-center gap-2 w-full max-w-full overflow-hidden flex-wrap">
               <span className="truncate text-ellipsis" style={{ fontSize: donor.name.length > 20 ? '1.25rem' : '1.5rem' }}>{donor.name}</span>
-              {donor.isVerified && <BadgeCheck size={22} className="text-white fill-[#1877F2] shrink-0" />}
+              {hasBlueBadge(donor) && <BadgeCheck size={22} className="text-white fill-[#1877F2] shrink-0" />}
             </h2>
-            <p className="text-gray-500 font-bold mt-1 flex items-center justify-center gap-1.5 px-4 overflow-hidden">
+            {donor.username && donor.username.trim() !== '' && (
+              <p className="text-sm sm:text-base font-bold text-gray-500 mt-1">
+                @{donor.username.startsWith('@') ? donor.username.substring(1) : donor.username}
+              </p>
+            )}
+            <p className="text-gray-500 font-bold mt-1.5 flex items-center justify-center gap-1.5 px-4 overflow-hidden">
               <MapPin size={14} className="shrink-0" />
               <span className="text-[13px] truncate whitespace-nowrap">
                 {(() => {
@@ -661,60 +667,157 @@ const DonorProfile: React.FC<DonorProfileProps> = ({
 
                 return (
                   <div className="flex flex-wrap justify-center gap-3 mt-4">
-                    {donor.phone && donor.phone.trim() !== "" ? (
-                      <a href={`tel:${donor.phone}`} className="p-1 hover:opacity-80 transition-opacity">
+                    {donor.phone && donor.phone.trim() !== "" && (
+                      <a href={`tel:${donor.phone}`} className="p-1 hover:opacity-80 transition-opacity" title="কল করুন">
                         <img src={ICONS.phone} alt="Phone" className="w-10 h-10 object-contain" />
                       </a>
-                    ) : (
-                      <button onClick={() => { if(confirm("আপনার যোগাযোগের তথ্যটি অসম্পূর্ণ। আপনি কি প্রোফাইল আপডেট পেজে গিয়ে তথ্য যোগ করতে চান?")) onIncompleteContactClick?.(); }} className="p-1 opacity-40">
-                        <img src={ICONS.phone} alt="Phone" className="w-10 h-10 object-contain" />
-                      </button>
                     )}
-                    {donor.facebookURL && donor.facebookURL.trim() !== "" ? (
-                      <a href={donor.facebookURL.startsWith('http') ? donor.facebookURL : `https://${donor.facebookURL}`} target="_blank" rel="noreferrer" className="p-1 hover:opacity-80 transition-opacity">
-                        <img src={ICONS.facebook} alt="Facebook" className="w-10 h-10 object-contain" />
+                    {donor.facebookURL && donor.facebookURL.trim() !== "" && (
+                      <a href={donor.facebookURL.startsWith('http') ? donor.facebookURL : `https://${donor.facebookURL}`} target="_blank" rel="noreferrer" className="p-1 hover:opacity-80 transition-opacity flex items-center justify-center" title="ফেসবুক প্রোফাইল">
+                        <img src={ICONS.facebook} alt="Facebook" className="w-10 h-10 object-contain scale-105" />
                       </a>
-                    ) : (
-                      <button onClick={() => { if(confirm("আপনার যোগাযোগের তথ্যটি অসম্পূর্ণ। আপনি কি প্রোফাইল আপডেট পেজে গিয়ে তথ্য যোগ করতে চান?")) onIncompleteContactClick?.(); }} className="p-1 opacity-40">
-                        <img src={ICONS.facebook} alt="Facebook" className="w-10 h-10 object-contain" />
-                      </button>
                     )}
-                    {donor.whatsapp && donor.whatsapp.trim() !== "" ? (
-                      <a href={`https://wa.me/${donor.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="p-1 hover:opacity-80 transition-opacity">
-                        <img src={ICONS.whatsapp} alt="WhatsApp" className="w-10 h-10 object-contain" />
+                    {donor.whatsapp && donor.whatsapp.trim() !== "" && (
+                      <a href={`https://wa.me/${donor.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="p-1 hover:opacity-80 transition-opacity flex items-center justify-center" title="হোয়াটসঅ্যাপ">
+                        <img src={ICONS.whatsapp} alt="WhatsApp" className="w-10 h-10 object-contain scale-[1.15]" />
                       </a>
-                    ) : (
-                      <button onClick={() => { if(confirm("আপনার যোগাযোগের তথ্যটি অসম্পূর্ণ। আপনি কি প্রোফাইল আপডেট পেজে গিয়ে তথ্য যোগ করতে চান?")) onIncompleteContactClick?.(); }} className="p-1 opacity-40">
-                        <img src={ICONS.whatsapp} alt="WhatsApp" className="w-10 h-10 object-contain" />
-                      </button>
                     )}
-                    {donor.imo && donor.imo.trim() !== "" ? (
-                      <a href={`imo:chat?contact=${donor.imo}`} className="p-1 hover:opacity-80 transition-opacity">
+                    {donor.imo && donor.imo.trim() !== "" && (
+                      <a href={`imo:chat?contact=${donor.imo}`} className="p-1 hover:opacity-80 transition-opacity" title="ইমো">
                         <img src={ICONS.imo} alt="Imo" className="w-10 h-10 object-contain" />
                       </a>
-                    ) : (
-                      <button onClick={() => { if(confirm("আপনার যোগাযোগের তথ্যটি অসম্পূর্ণ। আপনি কি প্রোফাইল আপডেট পেজে গিয়ে তথ্য যোগ করতে চান?")) onIncompleteContactClick?.(); }} className="p-1 opacity-40">
-                        <img src={ICONS.imo} alt="Imo" className="w-10 h-10 object-contain" />
-                      </button>
                     )}
-                    {donor.instagramURL && donor.instagramURL.trim() !== "" ? (
-                      <a href={donor.instagramURL.startsWith('http') ? donor.instagramURL : `https://${donor.instagramURL}`} target="_blank" rel="noreferrer" className="p-1 hover:opacity-80 transition-opacity">
+                    {donor.instagramURL && donor.instagramURL.trim() !== "" && (
+                      <a href={donor.instagramURL.startsWith('http') ? donor.instagramURL : `https://${donor.instagramURL}`} target="_blank" rel="noreferrer" className="p-1 hover:opacity-80 transition-opacity" title="ইনস্টাগ্রাম">
                         <img src={ICONS.instagram} alt="Instagram" className="w-10 h-10 object-contain" />
                       </a>
-                    ) : null}
-                    {donor.email && donor.email.trim() !== "" ? (
-                      <a href={`mailto:${donor.email}`} className="p-1 hover:opacity-80 transition-opacity">
+                    )}
+                    {donor.email && donor.email.trim() !== "" && (
+                      <a href={`mailto:${donor.email}`} className="p-1 hover:opacity-80 transition-opacity" title="ইমেইল">
                         <img src={ICONS.email} alt="Email" className="w-10 h-10 object-contain" />
                       </a>
-                    ) : (
-                      <button onClick={() => { if(confirm("আপনার যোগাযোগের তথ্যটি অসম্পূর্ণ। আপনি কি প্রোফাইল আপডেট পেজে গিয়ে তথ্য যোগ করতে চান?")) onIncompleteContactClick?.(); }} className="p-1 opacity-40">
-                        <img src={ICONS.email} alt="Email" className="w-10 h-10 object-contain" />
-                      </button>
                     )}
                   </div>
                 );
 
               })()}
+
+              {currentUser && currentUser.uid !== donor.uid && onStartChat && (
+                <div className="w-full mt-5">
+                  <button
+                    onClick={() => onStartChat(donor.uid)}
+                    className="w-full py-3.5 px-6 bg-red-600 hover:bg-red-700 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-red-200/50 transition-all active:scale-95"
+                  >
+                    <MessageCircle size={18} />
+                    <span>সরাসরি মেসেজ পাঠান (In-App Chat)</span>
+                  </button>
+                </div>
+              )}
+          </div>
+        </div>
+
+        {/* Annual Blood Donation Trends & Next Eligible Date Calculation Section */}
+        <div className="bg-white p-6 sm:p-8 rounded-[40px] border border-gray-100 shadow-sm space-y-6">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center font-black">
+              <History size={20} />
+            </div>
+            <div>
+              <h3 className="text-lg font-black text-gray-900">রক্তদানের প্রবণতা ও পরবর্তী তারিখ</h3>
+              <p className="text-xs text-gray-500 font-bold">বার্ষিক পরিসংখ্যান এবং পরবর্তী রক্তদানের সম্ভাব্য দিন গণনা</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Next Eligible Date Card */}
+            <div className="bg-gradient-to-br from-red-50 to-rose-50/50 border border-red-100/60 p-5 rounded-3xl flex flex-col justify-between">
+              <div>
+                <p className="text-xs font-black text-red-600 uppercase tracking-wider">পরবর্তী সম্ভাব্য রক্তদান</p>
+                <p className="text-xl font-black text-gray-900 mt-2">
+                  {lastDonationDate ? (() => {
+                    const lastDate = new Date(lastDonationDate);
+                    const eligibleDate = new Date(lastDate);
+                    eligibleDate.setDate(eligibleDate.getDate() + 90);
+                    return eligibleDate.toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' });
+                  })() : 'যেকোনো সময় প্রস্তুত'}
+                </p>
+              </div>
+              <div className="mt-4 pt-3 border-t border-red-100/60 flex items-center justify-between text-xs font-bold">
+                <span className="text-gray-600">অবস্থা:</span>
+                <span className={isAvailable ? 'text-emerald-600 font-black' : 'text-red-600 font-black'}>
+                  {isAvailable ? 'রক্তদানে প্রস্তুত ✅' : `বাকি আছে ${daysRemaining} দিন`}
+                </span>
+              </div>
+            </div>
+
+            {/* Total Donations & Last Date */}
+            <div className="bg-gray-50/80 border border-gray-100 p-5 rounded-3xl flex flex-col justify-between">
+              <div>
+                <p className="text-xs font-black text-gray-500 uppercase tracking-wider">মোট রক্তদানের সংখ্যা</p>
+                <p className="text-2xl font-black text-gray-900 mt-2">{donationCount} বার</p>
+              </div>
+              <div className="mt-4 pt-3 border-t border-gray-200/50 flex items-center justify-between text-xs font-bold text-gray-500">
+                <span>সর্বশেষ রক্তদান:</span>
+                <span className="text-gray-900 font-bold">
+                  {lastDonationDate ? new Date(lastDonationDate).toLocaleDateString('bn-BD', { day: 'numeric', month: 'short', year: 'numeric' }) : 'তথ্য নেই'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Annual Donation Trends breakdown */}
+          <div>
+            <p className="text-xs font-black text-gray-700 uppercase tracking-wider mb-3">বার্ষিক প্রবণতা বিশ্লেষণ (Annual Trends)</p>
+            {(() => {
+              const history = [...(donor.donationHistory || [])];
+              const yearCounts: { [year: string]: number } = {};
+              
+              if (lastDonationDate && !history.includes(lastDonationDate)) {
+                history.push(lastDonationDate);
+              }
+
+              history.forEach(dStr => {
+                try {
+                  const yr = new Date(dStr).getFullYear().toString();
+                  if (!isNaN(Number(yr))) {
+                    yearCounts[yr] = (yearCounts[yr] || 0) + 1;
+                  }
+                } catch (e) {}
+              });
+
+              const years = Object.keys(yearCounts).sort((a, b) => Number(b) - Number(a));
+
+              if (years.length === 0) {
+                return (
+                  <div className="text-center py-6 bg-gray-50 rounded-2xl border border-gray-100">
+                    <p className="text-xs font-bold text-gray-400">কোনো পূর্ববর্তী রক্তদানের ইতিহাস রেকর্ড করা হয়নি।</p>
+                  </div>
+                );
+              }
+
+              const maxCount = Math.max(...Object.values(yearCounts), 1);
+
+              return (
+                <div className="space-y-2.5">
+                  {years.map(year => {
+                    const count = yearCounts[year];
+                    const pct = Math.round((count / maxCount) * 100);
+                    return (
+                      <div key={year} className="flex items-center gap-3 bg-gray-50/60 p-3 rounded-2xl border border-gray-100">
+                        <span className="text-xs font-black text-gray-700 w-12">{year}</span>
+                        <div className="flex-1 bg-gray-200/70 h-3 rounded-full overflow-hidden">
+                          <div 
+                            className="bg-red-600 h-full rounded-full transition-all duration-500" 
+                            style={{ width: `${Math.max(pct, 12)}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-black text-red-600 shrink-0 min-w-[50px] text-right">{count} বার</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -825,9 +928,14 @@ const DonorProfile: React.FC<DonorProfileProps> = ({
 
                   {/* Profile details */}
                   <div className="mt-6 w-full">
-                    <h4 className="text-lg font-black text-gray-900 flex items-center justify-center gap-1.5">
-                      {donor.name}
-                      {donor.isVerified && <BadgeCheck size={18} className="text-white fill-[#1877F2] shrink-0" />}
+                    <h4 className="text-lg font-black text-gray-900 flex items-center justify-center gap-1.5 flex-wrap">
+                      <span>{donor.name}</span>
+                      {donor.username && donor.username.trim() !== '' && (
+                        <span className="text-[11px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                          @{donor.username.startsWith('@') ? donor.username.substring(1) : donor.username}
+                        </span>
+                      )}
+                      {hasBlueBadge(donor) && <BadgeCheck size={18} className="text-white fill-[#1877F2] shrink-0" />}
                     </h4>
                     
                     <p className="text-[11px] text-gray-500 font-bold mt-1 flex items-center justify-center gap-1 px-2">

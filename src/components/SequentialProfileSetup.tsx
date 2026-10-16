@@ -110,6 +110,25 @@ export default function SequentialProfileSetup({
     }
   }, [user]);
 
+  // Auto-detect first incomplete step when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      if (!name || !name.trim() || !isBengaliName(name.trim())) {
+        setCurrentStep(1);
+      } else if (!phone || !phone.trim() || !/^01[3-9]\d{8}$/.test(phone.trim())) {
+        setCurrentStep(2);
+      } else if (!bloodGroup) {
+        setCurrentStep(3);
+      } else if (!division || !district) {
+        setCurrentStep(4);
+      } else if (!upazila || !union || !area.trim()) {
+        setCurrentStep(5);
+      } else {
+        setCurrentStep(6);
+      }
+    }
+  }, [isOpen]);
+
   // Sync state when profile or user updates
   useEffect(() => {
     if (profile) {

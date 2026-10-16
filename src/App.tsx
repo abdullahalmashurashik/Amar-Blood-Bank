@@ -1406,7 +1406,18 @@ export default function App() {
       return;
     }
 
-    const isIncomplete = myProfile && !myProfile.isProfileComplete;
+    // Check if profile is complete or has all mandatory fields filled
+    const isComplete = myProfile && (
+      myProfile.isProfileComplete || 
+      (myProfile.name && myProfile.phone && myProfile.bloodGroup && myProfile.division && myProfile.district && myProfile.upazila)
+    );
+
+    if (isComplete) {
+      setShowSetupModal(false);
+      return;
+    }
+
+    const isIncomplete = !myProfile || !myProfile.isProfileComplete;
     if (isIncomplete) {
       const hasShown = sessionStorage.getItem('hasShownProfileSetup');
       if (!hasShown) {
@@ -1416,7 +1427,7 @@ export default function App() {
     } else {
       setShowSetupModal(false);
     }
-  }, [user, myProfile?.isProfileComplete]);
+  }, [user, myProfile]);
 
   useEffect(() => {
     // Revert to light mode and clear storage

@@ -32,6 +32,7 @@ import { ChatInterface } from '@/src/components/ChatInterface';
 import ProfileQRCode from '@/src/components/ProfileQRCode';
 import { compressImage } from '@/src/lib/imageUtils';
 import { jsPDF } from 'jspdf';
+import * as XLSX from 'xlsx';
 import SequentialProfileSetup from '@/src/components/SequentialProfileSetup';
 import QRScannerModal from '@/src/components/QRScannerModal';
 import { hasBlueBadge, hasSubmittedBasicInfo, isBengaliName } from '@/src/utils/profile';
@@ -1382,6 +1383,28 @@ export default function App() {
     pdf.save(`Blood-Donors-List-${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
+  const exportToExcel = (donorsList: Donor[]) => {
+    const data = donorsList.map(donor => ({
+      'নাম': donor.name || '',
+      'রক্তের গ্রুপ': donor.bloodGroup || '',
+      'ফোন নাম্বার': donor.phone || '',
+      'ইমেইল': donor.email || '',
+      'ফেসবুক আইডি': donor.facebookURL || '',
+      'বিভাগ': donor.division || '',
+      'জেলা': donor.district || '',
+      'উপজেলা': donor.upazila || '',
+      'ইউনিয়ন': donor.union || '',
+      'এলাকা': donor.area || '',
+      'শেষ রক্তদান': donor.lastDonationDate || '',
+      'ভেরিফিকেশন': donor.isVerified ? 'ভেরিফাইড' : 'সাধারণ'
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(data);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "FilteredDonors");
+    XLSX.writeFile(workbook, `Filtered-Donors-${new Date().toISOString().split('T')[0]}.xlsx`);
+  };
+
   // Expose toggle to window for SideMenu access
   useEffect(() => {
     (window as any).toggleHealthTips = () => setShowHealthTips(true);
@@ -2630,6 +2653,15 @@ export default function App() {
                                             <Download size={14} className="text-gray-400" />
                                             <span>পিডিএফ ডাউনলোড</span>
                                         </button>
+                                         {/* Export Excel Button */}
+                                         <button 
+                                             id="export-excel-btn"
+                                             onClick={() => exportToExcel(filteredDonors)}
+                                             className={`flex items-center gap-1.5 px-3 py-2 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-xl text-xs font-black hover:bg-emerald-100 transition-all active:scale-95 shadow-sm ${isAdminAuth ? '' : 'hidden'}`}
+                                         >
+                                             <Download size={14} className="text-emerald-500" />
+                                             <span>এক্সেল (.xlsx) ডাউনলোড</span>
+                                         </button>
                                     </div>
                                     {geoError && (
                                         <div className="p-2 bg-red-50 border border-red-100 rounded-xl text-[10px] sm:text-xs font-bold text-red-600 animate-pulse mt-1">

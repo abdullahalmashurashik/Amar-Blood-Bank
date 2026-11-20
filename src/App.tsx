@@ -27,6 +27,7 @@ import { getDonorTimestamp } from '@/src/utils/profile';
 import DonorProfile from '@/src/components/DonorProfile';
 import HealthTipsModal from '@/src/components/HealthTipsModal';
 import DonationCalendar from '@/src/components/DonationCalendar';
+import DonationHistoryLineChart from '@/src/components/DonationHistoryLineChart';
 import InAppBrowserOverlay, { isInAppBrowser } from '@/src/components/InAppBrowserOverlay';
 import { ChatInterface } from '@/src/components/ChatInterface';
 import ProfileQRCode from '@/src/components/ProfileQRCode';
@@ -2230,6 +2231,11 @@ export default function App() {
                 donorCount={validDonors.length}
                 requestCount={bloodRequests.length}
                 visitorCount={visitorCount}
+                donors={validDonors}
+                onSelectGroup={(bg) => {
+                  setFilterBloodGroup(bg);
+                  setView('list');
+                }}
                 onViewList={() => setView('list')}
                 onViewRequests={() => setView('requests')}
                 onAddDonor={() => {
@@ -3928,6 +3934,13 @@ function ProfileView({
 
       {/* Donation Calendar Section */}
       <DonationCalendar donationHistory={profile?.donationHistory || []} />
+
+      {/* 12-Month Donation History Line Chart */}
+      <DonationHistoryLineChart 
+        donationHistory={profile?.donationHistory || []} 
+        lastDonationDate={profile?.lastDonationDate} 
+        className="mt-6"
+      />
 
       <div className="bg-white  p-6 rounded-3xl shadow-sm border border-gray-100 ">
         <div className="flex justify-between items-center mb-4 border-b border-gray-50 pb-3">

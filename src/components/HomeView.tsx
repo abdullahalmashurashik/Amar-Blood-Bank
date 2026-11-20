@@ -53,10 +53,15 @@ const AnimatedCounter: React.FC<{ value: number; duration?: number }> = ({ value
   return <>{toBengali(count)}</>;
 };
 
+import { Donor } from '@/src/types';
+import BloodStockCard from './BloodStockCard';
+
 interface HomeViewProps {
   donorCount: number;
   requestCount: number;
   visitorCount: number;
+  donors?: Donor[];
+  onSelectGroup?: (group: string) => void;
   onViewList: () => void;
   onViewRequests: () => void;
   onAddDonor: () => void;
@@ -67,6 +72,8 @@ const HomeView: React.FC<HomeViewProps> = ({
   donorCount, 
   requestCount, 
   visitorCount,
+  donors = [],
+  onSelectGroup,
   onViewList, 
   onViewRequests,
   onAddDonor,
@@ -148,6 +155,10 @@ const HomeView: React.FC<HomeViewProps> = ({
           </div>
         </motion.div>
       </div>
+
+      {/* Blood Stock Status Card */}
+      <BloodStockCard donors={donors} onSelectGroup={onSelectGroup} />
+
       {/* Quick Access List */}
       <div className="flex flex-col gap-3">
         <h2 className="text-sm font-black text-gray-400  uppercase tracking-widest px-2">দ্রুত অ্যাক্সেস</h2>

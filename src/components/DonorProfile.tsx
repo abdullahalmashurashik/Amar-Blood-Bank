@@ -10,6 +10,7 @@ import ProfileQRCode from './ProfileQRCode';
 import { hasBlueBadge } from '../utils/profile';
 
 import { jsPDF } from 'jspdf';
+import DonationHistoryLineChart from './DonationHistoryLineChart';
 
 interface DonorProfileProps {
   donorUid: string;
@@ -820,6 +821,12 @@ const DonorProfile: React.FC<DonorProfileProps> = ({
             })()}
           </div>
         </div>
+
+        {/* 12-Month Donation History Line Chart */}
+        <DonationHistoryLineChart 
+          donationHistory={donor.donationHistory || []} 
+          lastDonationDate={lastDonationDate} 
+        />
 
         {/* AI Summary Section */}
         <div className="bg-gradient-to-br from-indigo-500 to-purple-600 p-6 rounded-[40px] text-white shadow-xl shadow-indigo-200/50 relative overflow-hidden">

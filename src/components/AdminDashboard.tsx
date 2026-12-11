@@ -105,7 +105,7 @@ const getClosestMuktagachaLocation = (lat: number, lng: number) => {
 };
 
 export default function AdminDashboard({ donors, bloodRequests, onUpdate, currentAdmin, onBack, onLogout }: { donors: Donor[], bloodRequests: BloodRequest[], onUpdate: () => void, currentAdmin: Admin, onBack: () => void, onLogout: () => void }) {
-  const [activeTab, setActiveTab] = useState<'donors' | 'requests' | 'admins' | 'claims' | 'logs' | 'analytics' | 'incomplete_profiles' | 'cleaning_logs' | 'incomplete_donors' | 'duplicate_donors'>('donors');
+  const [activeTab, setActiveTab] = useState<'donors' | 'requests' | 'admins' | 'claims' | 'logs' | 'analytics' | 'incomplete_profiles' | 'cleaning_logs' | 'incomplete_donors' | 'duplicate_donors' | 'corrections'>('donors');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [donorSearch, setDonorSearch] = useState('');
@@ -113,6 +113,16 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
   const [logFilterAdminEmail, setLogFilterAdminEmail] = useState('All');
   const [adminContactFilter, setAdminContactFilter] = useState<'all' | 'incomplete'>('all');
   const [cleaningLogs, setCleaningLogs] = useState<any[]>([]);
+  const [corrections, setCorrections] = useState<any[]>([]);
+
+  useEffect(() => {
+    const unsub = onSnapshot(collection(db, 'correction_suggestions'), (snapshot) => {
+      setCorrections(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    }, (err) => {
+      console.error("Error fetching corrections:", err);
+    });
+    return unsub;
+  }, []);
 
   const incompleteDonorsList = React.useMemo(() => {
     return donors.filter(d => {
@@ -856,6 +866,12 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                         className={`flex items-center gap-4 px-4 py-4 rounded-2xl text-sm font-bold transition-all ${activeTab === 'duplicate_donors' ? 'bg-red-50 text-red-600 shadow-sm shadow-red-100/50' : 'text-gray-700 hover:bg-gray-50'}`}
                     >
                         <History size={18} /> ডুপ্লিকেট রেকর্ড ({duplicateDonorsGroups.reduce((acc, g) => acc + g.donors.length, 0)})
+                    </button>
+                    <button 
+                        onClick={() => { setActiveTab('corrections'); setIsMenuOpen(false); }} 
+                        className={`flex items-center gap-4 px-4 py-4 rounded-2xl text-sm font-bold transition-all ${activeTab === 'corrections' ? 'bg-red-50 text-red-600 shadow-sm shadow-red-100/50' : 'text-gray-700 hover:bg-gray-50'}`}
+                    >
+                        <Edit2 size={18} /> তথ্য সংশোধন প্রস্তাব ({corrections.filter((c: any) => c.status === 'pending').length})
                     </button>
                     <button 
                         onClick={() => { setActiveTab('logs' as any); setIsMenuOpen(false); }} 
@@ -1896,6 +1912,118 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
             </div>
         )}
         
+        {activeTab === 'corrections' && (
+            <div className="flex flex-col gap-5">
+                <div className="px-1">
+                    <h2 className="text-xl font-black text-gray-800">তথ্য সংশোধন প্রস্তাবসমূহ</h2>
+                    <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-1">
+                        ব্যবহারকারীদের পাঠানো প্রোফাইল সংশোধনের প্রস্তাব যাচাই ও অনুমোদন করুন
+                    </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4">
+                    {corrections.filter((c: any) => c.status === 'pending').length === 0 ? (
+                        <div className="bg-white p-12 rounded-3xl border border-gray-100 flex flex-col items-center justify-center text-center">
+                            <CheckCircle2 size={48} className="text-gray-200 mb-3" />
+                            <p className="text-sm font-bold text-gray-400">কোনো পেন্ডিং তথ্য সংশোধন প্রস্তাব নেই</p>
+                        </div>
+                    ) : (
+                        corrections.filter((c: any) => c.status === 'pending').map((item: any) => {
+                            const targetDonor = donors.find(d => d.uid === item.targetDonorUid);
+                            return (
+                                <div key={item.id} className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-100 shadow-sm flex flex-col gap-4">
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-gray-50 pb-3">
+                                        <div>
+                                            <div className="flex items-center gap-2">
+                                                <span className="px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-black rounded-full border border-amber-200">
+                                                    প্রস্তাবক: {item.suggestedByName}
+                                                </span>
+                                                <span className="text-[10px] font-bold text-gray-400">
+                                                    {item.createdAt?.toDate ? item.createdAt.toDate().toLocaleString('bn-BD') : 'তারিখ নেই'}
+                                                </span>
+                                            </div>
+                                            <h4 className="font-black text-gray-900 text-sm mt-1.5">
+                                                টার্গেট রক্তদাতা: <span className="text-red-600">{item.targetDonorName}</span>
+                                            </h4>
+                                        </div>
+                                    </div>
+
+                                    {/* Reason / Note */}
+                                    <div className="bg-amber-50/60 p-3.5 rounded-2xl border border-amber-100 text-xs text-amber-900 font-bold">
+                                        <span className="text-amber-700 font-black">সংশোধনের কারণ: </span> {item.reason}
+                                    </div>
+
+                                    {/* Comparison: Original vs Suggested */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                        <div className="bg-gray-50 p-4 rounded-2xl border border-gray-100 space-y-1.5">
+                                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-2">বর্তমান তথ্য (Original)</p>
+                                            <p className="text-xs font-bold text-gray-700">নাম: <span className="font-black text-gray-900">{item.originalData?.name || 'নেই'}</span></p>
+                                            <p className="text-xs font-bold text-gray-700">রক্তের গ্রুপ: <span className="font-black text-gray-900">{item.originalData?.bloodGroup || 'নেই'}</span></p>
+                                            <p className="text-xs font-bold text-gray-700">ফোন: <span className="font-black text-gray-900">{item.originalData?.phone || 'নেই'}</span></p>
+                                            <p className="text-xs font-bold text-gray-700">ঠিকানা: <span className="font-black text-gray-900">{[item.originalData?.area, item.originalData?.upazila, item.originalData?.district].filter(Boolean).join(', ') || 'নেই'}</span></p>
+                                        </div>
+
+                                        <div className="bg-emerald-50/50 p-4 rounded-2xl border border-emerald-100 space-y-1.5">
+                                            <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-2">সংশোধিত প্রস্তাবিত তথ্য (Suggested)</p>
+                                            <p className="text-xs font-bold text-gray-700">নাম: <span className="font-black text-emerald-800">{item.suggestedData?.name || 'নেই'}</span></p>
+                                            <p className="text-xs font-bold text-gray-700">রক্তের গ্রুপ: <span className="font-black text-emerald-800">{item.suggestedData?.bloodGroup || 'নেই'}</span></p>
+                                            <p className="text-xs font-bold text-gray-700">ফোন: <span className="font-black text-emerald-800">{item.suggestedData?.phone || 'নেই'}</span></p>
+                                            <p className="text-xs font-bold text-gray-700">ঠিকানা: <span className="font-black text-emerald-800">{[item.suggestedData?.area, item.suggestedData?.upazila, item.suggestedData?.district].filter(Boolean).join(', ') || 'নেই'}</span></p>
+                                        </div>
+                                    </div>
+
+                                    {/* Action Buttons */}
+                                    <div className="flex items-center justify-end gap-3 pt-2">
+                                        <button
+                                            onClick={async () => {
+                                                if (confirm('এই সংশোধন প্রস্তাবটি বাতিল বা রিজেক্ট করতে চান?')) {
+                                                    try {
+                                                        await updateDoc(doc(db, 'correction_suggestions', item.id), {
+                                                            status: 'rejected'
+                                                        });
+                                                        alert('প্রস্তাবটি বাতিল করা হয়েছে।');
+                                                    } catch (e: any) {
+                                                        alert('ব্যর্থ হয়েছে: ' + e.message);
+                                                    }
+                                                }
+                                            }}
+                                            className="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-black transition-all"
+                                        >
+                                            রিজেক্ট করুন
+                                        </button>
+                                        <button
+                                            onClick={async () => {
+                                                if (confirm('এই সংশোধন প্রস্তাবটি এপ্রুভ করে রক্তদাতার প্রোফাইল আপডেট করতে চান?')) {
+                                                    try {
+                                                        if (targetDonor && targetDonor.uid) {
+                                                            await updateDoc(doc(db, 'donors', targetDonor.uid), {
+                                                                ...item.suggestedData,
+                                                                updatedAt: serverTimestamp()
+                                                            });
+                                                        }
+                                                        await updateDoc(doc(db, 'correction_suggestions', item.id), {
+                                                            status: 'approved'
+                                                        });
+                                                        onUpdate();
+                                                        alert('সংশোধন সফলভাবে এপ্রুভ ও প্রোফাইল আপডেট করা হয়েছে!');
+                                                    } catch (e: any) {
+                                                        alert('এপ্রুভ করতে ব্যর্থ হয়েছে: ' + e.message);
+                                                    }
+                                                }
+                                            }}
+                                            className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black shadow-md shadow-emerald-100 transition-all flex items-center gap-1.5"
+                                        >
+                                            <CheckCircle2 size={14} /> এপ্রুভ ও আপডেট করুন
+                                        </button>
+                                    </div>
+                                </div>
+                            );
+                        })
+                    )}
+                </div>
+            </div>
+        )}
+
         {/* Render ProfileMergeModal if a claim is selected */}
         {selectedClaim && (
             <ProfileMergeModal 

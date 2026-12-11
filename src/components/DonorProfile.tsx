@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { doc, getDoc, collection, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from '@/src/lib/firebase';
 import { Donor, Review, Claim } from '@/src/types';
-import { Star, MapPin, History, ShieldCheck, ArrowLeft, Sparkles, User, MoreVertical, Share2, QrCode, Download, X, CheckCircle2, BadgeCheck, Phone, MessageCircle } from 'lucide-react';
+import { Star, MapPin, History, ShieldCheck, ArrowLeft, Sparkles, User, MoreVertical, Share2, QrCode, Download, X, CheckCircle2, BadgeCheck, Phone, MessageCircle, Edit3 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import ReviewSection from './ReviewSection';
 import { getFacebookPhotoURL } from '../App';
@@ -11,6 +11,7 @@ import { hasBlueBadge } from '../utils/profile';
 
 import { jsPDF } from 'jspdf';
 import DonationHistoryLineChart from './DonationHistoryLineChart';
+import SuggestCorrectionModal from './SuggestCorrectionModal';
 
 interface DonorProfileProps {
   donorUid: string;
@@ -40,6 +41,7 @@ const DonorProfile: React.FC<DonorProfileProps> = ({
   const [showMenu, setShowMenu] = useState(false);
   const [showQRModal, setShowQRModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showSuggestModal, setShowSuggestModal] = useState(false);
   const [showCopyToast, setShowCopyToast] = useState(false);
 
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -558,6 +560,21 @@ const DonorProfile: React.FC<DonorProfileProps> = ({
                   <button
                     onClick={() => {
                       setShowMenu(false);
+                      setShowSuggestModal(true);
+                    }}
+                    className="w-full px-5 py-4 text-left text-sm font-bold text-gray-700 hover:bg-amber-50 hover:text-amber-600 transition-colors flex items-center gap-4 border-t border-gray-50"
+                  >
+                    <div className="p-2 bg-amber-50 text-amber-600 rounded-xl shrink-0">
+                      <Edit3 size={18} />
+                    </div>
+                    <div className="flex flex-col text-left">
+                      <span className="font-black text-gray-800 text-[13px]">তথ্য সংশোধনের প্রস্তাব দিন</span>
+                      <span className="text-[10px] text-gray-400 font-medium">ভুল তথ্য থাকলে সঠিক তথ্য সাজেস্ট করুন</span>
+                    </div>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShowMenu(false);
                       setShowQRModal(true);
                     }}
                     className="w-full px-5 py-4 text-left text-sm font-bold text-gray-700 hover:bg-red-50 hover:text-red-600 transition-colors flex items-center gap-4 border-t border-gray-50"
@@ -1022,6 +1039,16 @@ const DonorProfile: React.FC<DonorProfileProps> = ({
               </div>
             </motion.div>
           </div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showSuggestModal && donor && (
+          <SuggestCorrectionModal
+            donor={donor}
+            currentUser={currentUser}
+            onClose={() => setShowSuggestModal(false)}
+          />
         )}
       </AnimatePresence>
 

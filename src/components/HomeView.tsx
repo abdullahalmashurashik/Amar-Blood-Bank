@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Droplet, Users, History, Eye, Search, PlusCircle, ShieldCheck } from 'lucide-react';
+import { 
+  Droplet, Users, History, Eye, Search, PlusCircle, ShieldCheck, 
+  PhoneCall, Share2, HeartPulse, Check, Phone, X, AlertTriangle 
+} from 'lucide-react';
 
 const AnimatedCounter: React.FC<{ value: number; duration?: number }> = ({ value, duration = 1200 }) => {
   const [count, setCount] = useState(0);
@@ -66,6 +69,7 @@ interface HomeViewProps {
   onViewRequests: () => void;
   onAddDonor: () => void;
   onAddRequest: () => void;
+  onOpenHealthTips?: () => void;
 }
 
 const HomeView: React.FC<HomeViewProps> = ({ 
@@ -77,15 +81,189 @@ const HomeView: React.FC<HomeViewProps> = ({
   onViewList, 
   onViewRequests,
   onAddDonor,
-  onAddRequest
+  onAddRequest,
+  onOpenHealthTips
 }) => {
+  const [showCopiedToast, setShowCopiedToast] = useState(false);
+  const [showHotlineModal, setShowHotlineModal] = useState(false);
+
+  const handleShareApp = async () => {
+    const shareData = {
+      title: 'আমার ব্লাড ব্যাংক (Amar Blood Bank)',
+      text: 'জরুরি রক্তের প্রয়োজনে রক্তদাতা খুঁজুন অথবা নিজে রক্তদাতা হিসেবে যুক্ত হোন।',
+      url: window.location.href,
+    };
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+      } catch {
+        // User dismissed share dialog
+      }
+    } else {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        setShowCopiedToast(true);
+        setTimeout(() => setShowCopiedToast(false), 2500);
+      } catch {
+        // Clipboard fallback
+      }
+    }
+  };
+
+  const handleOpenHealthTips = () => {
+    if (onOpenHealthTips) {
+      onOpenHealthTips();
+    } else if ((window as any).toggleHealthTips) {
+      (window as any).toggleHealthTips();
+    }
+  };
+
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 relative">
+      {/* Toast Notification for Copied Link */}
+      {showCopiedToast && (
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-[100] bg-gray-900/95 text-white px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-2 text-xs font-bold backdrop-blur-md animate-in fade-in slide-in-from-top-2">
+          <Check size={16} className="text-emerald-400" />
+          <span>অ্যাপের লিংক কপি করা হয়েছে! বন্ধুদের সাথে শেয়ার করুন।</span>
+        </div>
+      )}
+
+      {/* Emergency Hotline Modal */}
+      {showHotlineModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs z-[100] flex items-center justify-center p-4">
+          <motion.div 
+            initial={{ scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className="bg-white rounded-[32px] p-6 max-w-sm w-full shadow-2xl border border-gray-100 flex flex-col gap-4"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <PhoneCall size={20} />
+                </div>
+                <div>
+                  <h4 className="font-black text-gray-900 text-sm">জরুরি হটলাইন নম্বর</h4>
+                  <p className="text-[10px] font-bold text-gray-400">২৪ ঘণ্টা সরকারি জরুরি সেবা</p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setShowHotlineModal(false)}
+                className="p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 transition-colors"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="space-y-2.5">
+              <a 
+                href="tel:16263"
+                className="flex items-center justify-between p-3.5 bg-emerald-50/70 hover:bg-emerald-100/70 rounded-2xl border border-emerald-100 transition-all group"
+              >
+                <div>
+                  <p className="font-black text-emerald-900 text-xs">১৬২৬৩ - স্বাস্থ্য বাতায়ন</p>
+                  <p className="text-[10px] text-emerald-700 font-medium">বিনামূল্যে চিকিৎসকের জরুরি পরামর্শ ও রক্ত সহায়তা</p>
+                </div>
+                <span className="p-2 bg-emerald-600 text-white rounded-xl shadow-xs group-hover:scale-105 transition-transform">
+                  <Phone size={14} />
+                </span>
+              </a>
+
+              <a 
+                href="tel:999"
+                className="flex items-center justify-between p-3.5 bg-red-50/70 hover:bg-red-100/70 rounded-2xl border border-red-100 transition-all group"
+              >
+                <div>
+                  <p className="font-black text-red-900 text-xs">৯৯৯ - জাতীয় জরুরি সেবা</p>
+                  <p className="text-[10px] text-red-700 font-medium">অ্যাম্বুলেন্স, ফায়ার সার্ভিস ও পুলিশি সহায়তা</p>
+                </div>
+                <span className="p-2 bg-red-600 text-white rounded-xl shadow-xs group-hover:scale-105 transition-transform">
+                  <Phone size={14} />
+                </span>
+              </a>
+            </div>
+
+            <button
+              onClick={() => setShowHotlineModal(false)}
+              className="w-full py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-2xl text-xs font-black transition-all"
+            >
+              বন্ধ করুন
+            </button>
+          </motion.div>
+        </div>
+      )}
+
+      {/* Quick Actions Horizontal Scrollable Bar */}
+      <div className="pt-1">
+        <div className="flex items-center justify-between mb-2 px-1">
+          <span className="text-[11px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+            কুইক অ্যাকশন (Quick Actions)
+          </span>
+        </div>
+        <div className="flex items-center gap-2.5 overflow-x-auto pb-2 scrollbar-hide px-0.5">
+          {/* 1. Request Blood */}
+          <button
+            onClick={onAddRequest}
+            className="flex items-center gap-2.5 bg-white hover:bg-red-50/60 border border-gray-100 hover:border-red-200 text-gray-800 rounded-2xl px-4 py-2.5 shadow-xs shrink-0 active:scale-95 transition-all group"
+          >
+            <div className="w-9 h-9 rounded-xl bg-red-50 text-red-600 flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
+              <PlusCircle size={19} strokeWidth={2.5} />
+            </div>
+            <div className="text-left">
+              <span className="block text-xs font-black text-gray-900 group-hover:text-red-600 transition-colors">রক্তের রিকোয়েস্ট</span>
+              <span className="block text-[9px] font-bold text-gray-400">Request Blood</span>
+            </div>
+          </button>
+
+          {/* 2. Call Hotline */}
+          <button
+            onClick={() => setShowHotlineModal(true)}
+            className="flex items-center gap-2.5 bg-white hover:bg-emerald-50/60 border border-gray-100 hover:border-emerald-200 text-gray-800 rounded-2xl px-4 py-2.5 shadow-xs shrink-0 active:scale-95 transition-all group"
+          >
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
+              <PhoneCall size={19} strokeWidth={2.5} />
+            </div>
+            <div className="text-left">
+              <span className="block text-xs font-black text-gray-900 group-hover:text-emerald-700 transition-colors">হটলাইন কল</span>
+              <span className="block text-[9px] font-bold text-gray-400">Call Hotline</span>
+            </div>
+          </button>
+
+          {/* 3. Share App */}
+          <button
+            onClick={handleShareApp}
+            className="flex items-center gap-2.5 bg-white hover:bg-blue-50/60 border border-gray-100 hover:border-blue-200 text-gray-800 rounded-2xl px-4 py-2.5 shadow-xs shrink-0 active:scale-95 transition-all group"
+          >
+            <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
+              <Share2 size={19} strokeWidth={2.5} />
+            </div>
+            <div className="text-left">
+              <span className="block text-xs font-black text-gray-900 group-hover:text-blue-700 transition-colors">অ্যাপ শেয়ার</span>
+              <span className="block text-[9px] font-bold text-gray-400">Share App</span>
+            </div>
+          </button>
+
+          {/* 4. Health Tips */}
+          <button
+            onClick={handleOpenHealthTips}
+            className="flex items-center gap-2.5 bg-white hover:bg-rose-50/60 border border-gray-100 hover:border-rose-200 text-gray-800 rounded-2xl px-4 py-2.5 shadow-xs shrink-0 active:scale-95 transition-all group"
+          >
+            <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
+              <HeartPulse size={19} strokeWidth={2.5} />
+            </div>
+            <div className="text-left">
+              <span className="block text-xs font-black text-gray-900 group-hover:text-rose-700 transition-colors">স্বাস্থ্য টিপস</span>
+              <span className="block text-[9px] font-bold text-gray-400">Health Tips</span>
+            </div>
+          </button>
+        </div>
+      </div>
+
       {/* Hero Section */}
       <motion.div 
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-red-600 p-8 rounded-[36px] shadow-2xl shadow-red-100 relative overflow-hidden text-white mt-2"
+        className="bg-red-600 p-8 rounded-[36px] shadow-2xl shadow-red-100 relative overflow-hidden text-white mt-1"
       >
         <div className="relative z-10 flex flex-col gap-4">
           <div className="space-y-1">

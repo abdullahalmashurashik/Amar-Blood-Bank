@@ -28,6 +28,7 @@ import DonorProfile from '@/src/components/DonorProfile';
 import HealthTipsModal from '@/src/components/HealthTipsModal';
 import DonationCalendar from '@/src/components/DonationCalendar';
 import DonationHistoryLineChart from '@/src/components/DonationHistoryLineChart';
+import MyDonationDashboard from '@/src/components/MyDonationDashboard';
 import InAppBrowserOverlay, { isInAppBrowser } from '@/src/components/InAppBrowserOverlay';
 import { ChatInterface } from '@/src/components/ChatInterface';
 import ProfileQRCode from '@/src/components/ProfileQRCode';
@@ -2247,6 +2248,7 @@ export default function App() {
                   setShowRequestForm(true);
                   setView('requests');
                 }}
+                onOpenHealthTips={() => setShowHealthTips(true)}
               />
             ))}
             {view === 'referrals' && user ? <ReferralDashboard user={user} profile={myProfile} donors={donors} onBack={() => setView('home')} /> : 
@@ -3751,6 +3753,15 @@ function ProfileView({
           </div>
         )}
       </div>
+
+      {/* My Donation Dashboard Section */}
+      <MyDonationDashboard 
+        profile={profile} 
+        className="mb-6"
+        onLogDonationClick={() => {
+          setIsEditing(true);
+        }}
+      />
 
       {/* Annual Donation Target Section */}
       <div className="mb-6 bg-white p-5 rounded-3xl border border-gray-100 shadow-sm relative overflow-hidden group">

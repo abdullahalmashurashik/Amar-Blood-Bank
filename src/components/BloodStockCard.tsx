@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Donor } from '@/src/types';
-import { Droplet, Activity, Users, ShieldAlert, CheckCircle2, Clock, ChevronRight, Sparkles } from 'lucide-react';
+import { ShieldAlert, CheckCircle2, Clock } from 'lucide-react';
 import { motion } from 'motion/react';
 
 interface BloodStockCardProps {
@@ -9,7 +9,7 @@ interface BloodStockCardProps {
   className?: string;
 }
 
-const ALL_BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const ALL_BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Bombay Blood Group'];
 
 const toBanglaNumber = (num: number | string): string => {
   const banglaDigits = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
@@ -155,143 +155,84 @@ export default function BloodStockCard({
   }, [donors]);
 
   return (
-    <div className={`bg-white border border-gray-150 rounded-[32px] p-5 sm:p-6 shadow-xs ${className}`}>
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3 mb-5">
-        <div className="flex items-center gap-3">
-          <div className="bg-red-50 p-2.5 rounded-2xl text-red-600 shadow-inner">
-            <Droplet size={22} className="fill-red-600/10" />
-          </div>
-          <div>
-            <h3 className="text-sm sm:text-base font-black text-gray-900 leading-tight flex items-center gap-2">
-              ব্লাড স্টক স্ট্যাটাস
-              <span className="text-[10px] bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-bold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                লাইভ লগ
-              </span>
-            </h3>
-            <p className="text-[11px] text-gray-500 font-bold mt-0.5">
-              সাম্প্রতিক রক্তদান হিস্ট্রি ও প্রস্তুত রক্তদাতার ভিত্তিতে হিসাবকৃত
-            </p>
-          </div>
-        </div>
-
-        <div className="hidden sm:flex items-center gap-1 text-[11px] font-bold text-gray-400 bg-gray-50 px-3 py-1.5 rounded-xl border border-gray-100">
-          <Activity size={13} className="text-emerald-500" />
-          <span>প্রস্তুত দাতা: {toBanglaNumber(overallMetrics.totalAvailable)} জন</span>
-        </div>
-      </div>
-
+    <div className={`flex flex-col gap-2.5 ${className}`}>
       {/* Summary KPI Strip */}
-      <div className="grid grid-cols-3 gap-2.5 mb-5">
-        <div className="bg-emerald-50/70 border border-emerald-100 p-3 rounded-2xl flex flex-col">
-          <span className="text-[10px] font-bold text-gray-500 flex items-center gap-1">
-            <CheckCircle2 size={12} className="text-emerald-600" /> মোট প্রস্তুত দাতা
+      <div className="grid grid-cols-3 gap-2">
+        <div className="bg-emerald-50/70 border border-emerald-100 p-2 sm:p-2.5 rounded-[16px] sm:rounded-[20px] flex flex-col items-center text-center gap-0.5 min-w-0">
+          <div className="text-emerald-600"><CheckCircle2 size={16} /></div>
+          <span className="text-[9px] sm:text-[10px] font-bold text-gray-500 leading-tight">
+            মোট প্রস্তুত দাতা
           </span>
-          <span className="text-base sm:text-lg font-black text-emerald-700 mt-0.5">
-            {toBanglaNumber(overallMetrics.totalAvailable)} <span className="text-xs font-bold">জন</span>
-          </span>
-        </div>
-
-        <div className="bg-amber-50/70 border border-amber-100 p-3 rounded-2xl flex flex-col">
-          <span className="text-[10px] font-bold text-gray-500 flex items-center gap-1">
-            <Clock size={12} className="text-amber-600" /> বিশ্রামে (সাম্প্রতিক)
-          </span>
-          <span className="text-base sm:text-lg font-black text-amber-700 mt-0.5">
-            {toBanglaNumber(overallMetrics.totalResting)} <span className="text-xs font-bold">জন</span>
+          <span className="text-base sm:text-lg font-black text-emerald-700 leading-tight">
+            {toBanglaNumber(overallMetrics.totalAvailable)} <span className="text-[10px] font-bold">জন</span>
           </span>
         </div>
 
-        <div className={`p-3 rounded-2xl border flex flex-col ${
+        <div className="bg-amber-50/70 border border-amber-100 p-2 sm:p-2.5 rounded-[16px] sm:rounded-[20px] flex flex-col items-center text-center gap-0.5 min-w-0">
+          <div className="text-amber-600"><Clock size={16} /></div>
+          <span className="text-[9px] sm:text-[10px] font-bold text-gray-500 leading-tight">
+            বিশ্রামে
+          </span>
+          <span className="text-base sm:text-lg font-black text-amber-700 leading-tight">
+            {toBanglaNumber(overallMetrics.totalResting)} <span className="text-[10px] font-bold">জন</span>
+          </span>
+        </div>
+
+        <div className={`p-2 sm:p-2.5 rounded-[16px] sm:rounded-[20px] border flex flex-col items-center text-center gap-0.5 min-w-0 ${
           overallMetrics.criticalGroupsCount > 0
             ? 'bg-rose-50/70 border-rose-100'
             : 'bg-gray-50 border-gray-100'
         }`}>
-          <span className="text-[10px] font-bold text-gray-500 flex items-center gap-1">
-            <ShieldAlert size={12} className={overallMetrics.criticalGroupsCount > 0 ? 'text-rose-500' : 'text-gray-400'} /> 
+          <div className={overallMetrics.criticalGroupsCount > 0 ? 'text-rose-500' : 'text-gray-400'}>
+            <ShieldAlert size={16} />
+          </div>
+          <span className="text-[9px] sm:text-[10px] font-bold text-gray-500 leading-tight">
             সংকটপূর্ণ গ্রুপ
           </span>
-          <span className={`text-base sm:text-lg font-black mt-0.5 ${
+          <span className={`text-base sm:text-lg font-black leading-tight ${
             overallMetrics.criticalGroupsCount > 0 ? 'text-rose-600' : 'text-gray-700'
           }`}>
-            {toBanglaNumber(overallMetrics.criticalGroupsCount)} <span className="text-xs font-bold">টি</span>
+            {toBanglaNumber(overallMetrics.criticalGroupsCount)} <span className="text-[10px] font-bold">টি</span>
           </span>
         </div>
       </div>
 
-      {/* 8 Blood Groups Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      {/* 9 Blood Groups Grid */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
         {stockStats.map((item) => (
           <motion.div
             key={item.group}
             whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
+            whileTap={{ scale: 0.96 }}
             onClick={() => onSelectGroup?.(item.group)}
-            className={`p-3.5 rounded-2xl border transition-all cursor-pointer relative overflow-hidden flex flex-col justify-between ${
+            className={`px-2 py-2.5 sm:p-3 rounded-[16px] sm:rounded-[20px] border transition-all cursor-pointer relative overflow-hidden flex flex-col items-center justify-center text-center gap-1 min-w-0 ${
               item.status === 'low'
-                ? 'bg-rose-50/40 border-rose-200/80 hover:border-rose-400'
+                ? 'bg-rose-50/50 border-rose-200/80 hover:border-rose-400'
                 : item.status === 'medium'
-                ? 'bg-amber-50/40 border-amber-200/80 hover:border-amber-400'
-                : 'bg-emerald-50/40 border-emerald-200/80 hover:border-emerald-400'
+                ? 'bg-amber-50/50 border-amber-200/80 hover:border-amber-400'
+                : 'bg-emerald-50/50 border-emerald-200/80 hover:border-emerald-400'
             }`}
           >
-            {/* Top row: Blood Group Badge & Status Badge */}
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5">
-                <span className="w-8 h-8 rounded-xl bg-white shadow-xs border border-gray-100 flex items-center justify-center font-black text-sm text-gray-900">
-                  {item.group}
-                </span>
-              </div>
-              <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${item.statusColor.bg} ${item.statusColor.text} ${item.statusColor.border}`}>
-                {item.statusLabel}
-              </span>
-            </div>
+            <span className={`font-black text-gray-900 leading-tight ${item.group.length > 4 ? 'text-[10px] sm:text-xs' : 'text-sm sm:text-base'}`}>
+              {item.group}
+            </span>
 
-            {/* Counts */}
-            <div className="space-y-1 my-1">
-              <div className="flex items-baseline justify-between">
-                <span className="text-[11px] font-bold text-gray-600">প্রস্তুত:</span>
-                <span className="text-xs font-black text-gray-900">
-                  {toBanglaNumber(item.availableCount)} জন
-                </span>
-              </div>
+            <span className={`text-[8px] sm:text-[9px] font-black px-1.5 py-0.5 rounded-full border leading-none whitespace-nowrap ${item.statusColor.bg} ${item.statusColor.text} ${item.statusColor.border}`}>
+              {item.statusLabel}
+            </span>
 
-              {item.restingCount > 0 ? (
-                <div className="flex items-center justify-between text-[10px] text-gray-400 font-medium">
-                  <span>বিশ্রামে:</span>
-                  <span className="font-bold text-amber-600">{toBanglaNumber(item.restingCount)} জন</span>
-                </div>
-              ) : (
-                <div className="flex items-center justify-between text-[10px] text-gray-400 font-medium">
-                  <span>মোট নিবন্ধিত:</span>
-                  <span className="font-bold text-gray-600">{toBanglaNumber(item.totalDonors)} জন</span>
-                </div>
-              )}
-            </div>
+            <span className="text-[9px] sm:text-[10px] font-bold text-gray-700 leading-tight whitespace-nowrap">
+              {toBanglaNumber(item.availableCount)} জন
+            </span>
 
-            {/* Availability Mini Progress Bar */}
-            <div className="w-full bg-gray-200/70 h-1.5 rounded-full overflow-hidden mt-2">
+            <div className="w-full bg-gray-200/70 h-1 rounded-full overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-500 ${item.statusColor.bar}`}
                 style={{ width: `${item.availabilityPct}%` }}
               />
             </div>
-
-            {/* Hover/Tap hint */}
-            <div className="mt-2.5 pt-2 border-t border-black/5 flex items-center justify-between text-[10px] font-bold text-gray-500 group-hover:text-red-600">
-              <span>রক্তদাতা দেখুন</span>
-              <ChevronRight size={12} className="text-gray-400" />
-            </div>
           </motion.div>
         ))}
-      </div>
-
-      {/* Explanation Footnote */}
-      <div className="mt-4 pt-3.5 border-t border-gray-100 flex items-center gap-2 text-[10px] text-gray-400">
-        <Sparkles size={13} className="text-red-500 shrink-0" />
-        <span>
-          নীতিমালা: শেষ রক্তদানের পর ৯০ দিন পার হলে রক্তদাতাকে স্বয়ংক্রিয়ভাবে <strong>প্রস্তুত</strong> হিসেবে গণনা করা হয়।
-        </span>
       </div>
     </div>
   );

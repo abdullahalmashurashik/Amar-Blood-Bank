@@ -17,7 +17,7 @@ export default defineConfig(({mode}) => {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024 // 5 MB
         },
         manifest: {
-          name: 'আমার ব্লাড ব্যাংক',
+          name: 'মুক্তাগাছা ব্লাড ব্যাংক',
           short_name: 'ব্লাড ব্যাংক',
           description: 'রক্তদান একটি মহৎ কাজ। আমাদের ব্লাড ব্যাংকে যোগ দিন এবং মুমূর্ষু রোগীদের জীবন বাঁচাতে সাহায্য করুন।',
           theme_color: '#ef4444',

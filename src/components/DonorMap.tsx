@@ -82,7 +82,7 @@ const UnifiedMap: React.FC<UnifiedMapProps> = ({ donors, requests = [], userLoca
                         className="bg-transparent text-[11px] font-bold text-gray-700 outline-none cursor-pointer"
                     >
                         <option value="All">সকল গ্রুপ</option>
-                        {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(g => (
+                        {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Bombay Blood Group'].map(g => (
                             <option key={g} value={g}>{g}</option>
                         ))}
                     </select>

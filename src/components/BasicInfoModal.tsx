@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Droplet, User, Phone, CheckCircle2, ShieldAlert, Sparkles, Heart } from 'lucide-react';
+import { Droplet, User, Phone, CheckCircle2, ShieldAlert, Sparkles, Heart, X } from 'lucide-react';
 import CustomSelect from '@/src/components/ui/CustomSelect';
-import { isBengaliName } from '@/src/utils/profile';
 
 interface BasicInfoModalProps {
   isOpen: boolean;
@@ -17,7 +16,7 @@ interface BasicInfoModalProps {
   isLoggedIn?: boolean;
 }
 
-const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Bombay Blood Group'];
 
 export const BasicInfoModal: React.FC<BasicInfoModalProps> = ({
   isOpen,
@@ -53,11 +52,6 @@ export const BasicInfoModal: React.FC<BasicInfoModalProps> = ({
 
     if (!cleanName || cleanName.length < 2) {
       setError('অনুগ্রহ করে আপনার সঠিক নাম লিখুন');
-      return;
-    }
-
-    if (!isBengaliName(cleanName)) {
-      setError('অনুগ্রহ করে আপনার নাম শুধুমাত্র বাংলায় লিখুন');
       return;
     }
 
@@ -99,6 +93,17 @@ export const BasicInfoModal: React.FC<BasicInfoModalProps> = ({
         >
           {/* Top Decorative Header */}
           <div className="absolute top-0 left-0 right-0 h-3 bg-gradient-to-r from-red-500 via-rose-600 to-red-600" />
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="বন্ধ করুন"
+              className="absolute top-5 right-4 w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center transition-colors"
+            >
+              <X size={16} />
+            </button>
+          )}
 
           {/* Badge & Icon */}
           <div className="flex flex-col items-center text-center mt-2 mb-6">

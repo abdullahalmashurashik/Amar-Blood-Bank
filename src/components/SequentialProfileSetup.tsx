@@ -13,7 +13,6 @@ import confetti from 'canvas-confetti';
 import { Donor } from '@/src/types';
 import LocationPickerMap from './LocationPickerMap';
 import { compressImage } from '@/src/lib/imageUtils';
-import { isBengaliName } from '@/src/utils/profile';
 
 interface SequentialProfileSetupProps {
   user: any;
@@ -34,7 +33,7 @@ const PRESETS_AVATARS = [
   { id: 'avatar6', label: 'স্মার্ট ডোনার', url: 'https://api.dicebear.com/7.x/avataaars/svg?seed=smart&backgroundColor=f5d0fe' }
 ];
 
-const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Bombay Blood Group'];
 
 export default function SequentialProfileSetup({ 
   user, 
@@ -113,7 +112,7 @@ export default function SequentialProfileSetup({
   // Auto-detect first incomplete step when modal opens
   useEffect(() => {
     if (isOpen) {
-      if (!name || !name.trim() || !isBengaliName(name.trim())) {
+      if (!name || !name.trim()) {
         setCurrentStep(1);
       } else if (!phone || !phone.trim() || !/^01[3-9]\d{8}$/.test(phone.trim())) {
         setCurrentStep(2);
@@ -224,10 +223,6 @@ export default function SequentialProfileSetup({
         setError('দয়া করে আপনার সম্পূর্ণ নাম লিখুন।');
         return;
       }
-      if (!isBengaliName(name.trim())) {
-        setError('অনুগ্রহ করে আপনার নাম শুধুমাত্র বাংলায় লিখুন');
-        return;
-      }
     } else if (currentStep === 2) {
       const cleanPhone = phone.trim();
       if (!cleanPhone || !/^01[3-9]\d{8}$/.test(cleanPhone)) {
@@ -266,11 +261,6 @@ export default function SequentialProfileSetup({
     // Final Validation
     if (!name.trim()) {
       setError('দয়া করে আপনার নাম লিখুন।');
-      setCurrentStep(1);
-      return;
-    }
-    if (!isBengaliName(name.trim())) {
-      setError('অনুগ্রহ করে আপনার নাম শুধুমাত্র বাংলায় লিখুন');
       setCurrentStep(1);
       return;
     }

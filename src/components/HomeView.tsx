@@ -89,7 +89,7 @@ const HomeView: React.FC<HomeViewProps> = ({
 
   const handleShareApp = async () => {
     const shareData = {
-      title: 'আমার ব্লাড ব্যাংক (Amar Blood Bank)',
+      title: 'মুক্তাগাছা ব্লাড ব্যাংক (Muktagacha Blood Bank)',
       text: 'জরুরি রক্তের প্রয়োজনে রক্তদাতা খুঁজুন অথবা নিজে রক্তদাতা হিসেবে যুক্ত হোন।',
       url: window.location.href,
     };

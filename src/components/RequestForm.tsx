@@ -6,7 +6,7 @@ import CustomSelect from '@/src/components/ui/CustomSelect';
 import { BloodRequest } from '../types';
 import { MapPin, Navigation } from 'lucide-react';
 
-const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Bombay Blood Group'];
 const RELATIONS = ['নিজে', 'ভাই', 'বোন', 'ছেলে', 'মেয়ে', 'বাবা', 'মা', 'বন্ধু', 'আত্মীয়'];
 
 const RequestForm: React.FC<{ onCreated: () => void, editData?: BloodRequest }> = ({ onCreated, editData }) => {

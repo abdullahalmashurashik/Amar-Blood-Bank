@@ -7,9 +7,8 @@ import { Contact, ChevronRight, ChevronLeft, Check, X } from 'lucide-react';
 import { selectMultipleContacts } from '@/src/utils/contactPicker';
 import ContactPickerModal, { PhoneContact } from '@/src/components/ContactPickerModal';
 import { AnimatePresence } from 'motion/react';
-import { isBengaliName } from '@/src/utils/profile';
 
-const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Bombay Blood Group'];
 
 export default function DonorForm({ onCreated, onCancel }: { onCreated: () => void, onCancel: () => void }) {
     const [step, setStep] = useState(1);
@@ -37,7 +36,6 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
     const handleNext = () => {
         if (step === 1) {
             if (!name.trim()) { alert('নাম আবশ্যিক'); return; }
-            if (!isBengaliName(name.trim())) { alert('অনুগ্রহ করে রক্তদাতার নাম শুধুমাত্র বাংলায় লিখুন'); return; }
             if (!phone.trim()) { alert('ফোন নম্বর আবশ্যিক'); return; }
             if (!facebookURL.trim()) { alert('ফেসবুক প্রোফাইল লিংক আবশ্যিক'); return; }
         } else if (step === 2) {
@@ -164,7 +162,7 @@ export default function DonorForm({ onCreated, onCancel }: { onCreated: () => vo
 
                         <div className="grid grid-cols-1 gap-2.5">
                             <div>
-                                <label className="text-[10px] font-bold text-gray-400 ml-1">রক্তদাতার পুরো নাম (বাংলায়) *</label>
+                                <label className="text-[10px] font-bold text-gray-400 ml-1">রক্তদাতার পুরো নাম *</label>
                                 <input 
                                     value={name} 
                                     onChange={e => setName(e.target.value)} 

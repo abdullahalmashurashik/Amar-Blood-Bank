@@ -22,7 +22,7 @@ service cloud.firestore {
         m.keys().hasOnly(['name', 'phone', 'bloodGroup', 'division', 'district', 'upazila', 'union', 'area', 'facebookURL', 'whatsapp']) &&
         isValidOptionalStringField(m, 'name', 200) &&
         isValidOptionalStringField(m, 'phone', 50) &&
-        isValidOptionalStringField(m, 'bloodGroup', 10) &&
+        isValidOptionalStringField(m, 'bloodGroup', 30) &&
         isValidOptionalStringField(m, 'division', 100) &&
         isValidOptionalStringField(m, 'district', 100) &&
         isValidOptionalStringField(m, 'upazila', 100) &&

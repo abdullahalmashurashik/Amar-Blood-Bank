@@ -6,7 +6,7 @@
 import { useState, useEffect } from 'react';
 import React from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
-import { collection, getDocs, doc, setDoc, getDoc, getDocFromServer, onSnapshot, updateDoc, deleteDoc, increment, serverTimestamp, query, where } from 'firebase/firestore'; 
+import { collection, getDocs, doc, setDoc, getDoc, getDocFromServer, onSnapshot, updateDoc, deleteDoc, increment, serverTimestamp, query, where, limit } from 'firebase/firestore'; 
 import { Pencil, Droplet, X, Phone, MapPin, Mail, Facebook, History, Trash2, Users, Eye, LogOut, Menu, ShieldCheck, Home, Plus, PlusCircle, User, MessageSquare, Share2, CheckCircle2, Star, Moon, Sun, Search, Copy, Trophy, Compass, Download, Upload, Camera, QrCode, Bookmark, MessageCircle, ExternalLink, Lock, Sparkles, BadgeCheck, Coffee, AlertTriangle, Clock, ChevronDown, ChevronUp } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import confetti from 'canvas-confetti';
@@ -37,7 +37,7 @@ import { jsPDF } from 'jspdf';
 import * as XLSX from 'xlsx';
 import SequentialProfileSetup from '@/src/components/SequentialProfileSetup';
 import QRScannerModal from '@/src/components/QRScannerModal';
-import { hasBlueBadge, hasSubmittedBasicInfo, isBengaliName } from '@/src/utils/profile';
+import { hasBlueBadge, hasSubmittedBasicInfo } from '@/src/utils/profile';
 import BasicInfoModal from '@/src/components/BasicInfoModal';
 import FeedbackModal from '@/src/components/FeedbackModal';
 import TopBar from '@/src/components/TopBar';
@@ -398,7 +398,8 @@ const getCompatibleDonorGroups = (patientBlood: string): string[] => {
     'B-': ['O-', 'B-'],
     'B+': ['O-', 'O+', 'B-', 'B+'],
     'AB-': ['O-', 'A-', 'B-', 'AB-'],
-    'AB+': ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+']
+    'AB+': ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'],
+    'BOMBAY BLOOD GROUP': ['BOMBAY BLOOD GROUP']
   };
   return map[p] || [];
 };
@@ -957,7 +958,7 @@ const LoginView: React.FC = () => {
         </div>
 
         <div className="text-center space-y-1">
-          <h1 className="text-xl font-black text-gray-900 leading-tight">আমার ব্লাড ব্যাংক</h1>
+          <h1 className="text-xl font-black text-gray-900 leading-tight">মুক্তাগাছা ব্লাড ব্যাংক</h1>
           <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{isSignUp ? 'নতুন অ্যাকাউন্ট তৈরি করুন' : 'লগইন করুন'}</p>
         </div>
 
@@ -1130,12 +1131,6 @@ export default function App() {
 
   const currentActiveUser = myProfile || guestBasicInfo;
   const isBasicInfoSubmitted = hasSubmittedBasicInfo(currentActiveUser);
-
-  useEffect(() => {
-    if (!isBasicInfoSubmitted) {
-      setShowBasicInfoModal(true);
-    }
-  }, [isBasicInfoSubmitted]);
 
   const handleBasicInfoSubmit = async (data: { name: string; bloodGroup: string; phone: string }) => {
     localStorage.setItem('guest_basic_info', JSON.stringify(data));
@@ -1311,7 +1306,7 @@ export default function App() {
     // Title text
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 28px sans-serif';
-    ctx.fillText('আমার ব্লাড ব্যাংক - রক্তদাতার তালিকা', padding, 50);
+    ctx.fillText('মুক্তাগাছা ব্লাড ব্যাংক - রক্তদাতার তালিকা', padding, 50);
 
     // Subtitle/Metadata
     ctx.font = '16px sans-serif';
@@ -1376,7 +1371,7 @@ export default function App() {
     // Footer note
     ctx.fillStyle = '#9ca3af';
     ctx.font = 'italic 11px sans-serif';
-    ctx.fillText('মানবতার কল্যাণে - আমার ব্লাড ব্যাংক', padding, canvasHeight - 30);
+    ctx.fillText('মানবতার কল্যাণে - মুক্তাগাছা ব্লাড ব্যাংক', padding, canvasHeight - 30);
 
     // Convert canvas to image and generate PDF
     const imgData = canvas.toDataURL('image/jpeg', 1.0);
@@ -1421,32 +1416,19 @@ export default function App() {
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
-  // Periodic popup/timer for incomplete profiles
+  // Close setup modal on sign-out or once profile is completed (never auto-open on website entry)
   useEffect(() => {
     if (!user) {
       setShowSetupModal(false);
       return;
     }
 
-    // Check if profile is complete or has all mandatory fields filled
     const isComplete = myProfile && (
       myProfile.isProfileComplete || 
       (myProfile.name && myProfile.phone && myProfile.bloodGroup && myProfile.division && myProfile.district && myProfile.upazila)
     );
 
     if (isComplete) {
-      setShowSetupModal(false);
-      return;
-    }
-
-    const isIncomplete = !myProfile || !myProfile.isProfileComplete;
-    if (isIncomplete) {
-      const hasShown = sessionStorage.getItem('hasShownProfileSetup');
-      if (!hasShown) {
-        setShowSetupModal(true);
-        sessionStorage.setItem('hasShownProfileSetup', 'true');
-      }
-    } else {
       setShowSetupModal(false);
     }
   }, [user, myProfile]);
@@ -1489,21 +1471,28 @@ export default function App() {
   }, [myProfile?.referralCount, myProfile?.uid]);
 
   const [hasUnreadMessages, setHasUnreadMessages] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
 
   useEffect(() => {
     if (!user) {
       setHasUnreadMessages(false);
+      setUnreadChatCount(0);
       return;
     }
 
     const q = query(
       collection(db, 'chats'),
       where('participants', 'array-contains', user.uid),
-      where('unreadBy', 'array-contains', user.uid)
+      limit(50)
     );
 
     const unsubUnread = onSnapshot(q, (snapshot) => {
-      setHasUnreadMessages(!snapshot.empty);
+      const count = snapshot.docs.filter(d => {
+        const data = d.data() as { unreadBy?: string[] };
+        return Array.isArray(data.unreadBy) && data.unreadBy.includes(user.uid);
+      }).length;
+      setUnreadChatCount(count);
+      setHasUnreadMessages(count > 0);
     }, (error) => {
       console.warn("Unread listener failed:", error);
     });
@@ -2116,7 +2105,7 @@ export default function App() {
                   <Droplet className="text-red-600 fill-red-600" size={24} />
                 </div>
                 <div className="flex flex-col min-w-0">
-                  <h1 className="text-lg font-black text-red-600 whitespace-nowrap tracking-tight leading-none">আমার ব্লাড ব্যাংক</h1>
+                  <h1 className="text-lg font-black text-red-600 whitespace-nowrap tracking-tight leading-none">মুক্তাগাছা ব্লাড ব্যাংক</h1>
                   <span className="text-[9px] font-black text-gray-300 uppercase tracking-widest mt-1 hidden sm:block">মুক্তাগাছা ব্লাড সোসাইটি</span>
                 </div>
               </div>
@@ -2162,16 +2151,37 @@ export default function App() {
                     )}
                  </button>
 
-                 {user ? (
-                   <div 
-                      className="cursor-pointer transform active:scale-90 transition-all border-2 border-red-50 rounded-full p-0.5 hover:border-red-200" 
-                      onClick={() => setView(view === 'profile' ? 'home' : 'profile')}
-                   >
-                      <img src={myProfile?.photoURL || user?.photoURL || undefined} className="w-10 h-10 rounded-full object-cover shadow-sm bg-white" />
-                   </div>
-                 ) : (
-                   <button onClick={handleGoogleSignIn} className="text-xs bg-red-600 text-white px-5 py-2.5 rounded-2xl font-black shadow-lg shadow-red-100 active:scale-95 transition-all">লগইন</button>
-                 )}
+                 {/* Facebook Lite-style Message Button */}
+                 <button
+                    onClick={() => {
+                      if (user) {
+                        setChatOtherUid(null);
+                        setShowChats(true);
+                      } else {
+                        handleGoogleSignIn();
+                      }
+                    }}
+                    className="relative p-2 sm:p-2.5 rounded-2xl bg-gray-50 hover:bg-red-50 text-gray-700 hover:text-red-600 border border-gray-200 transition-all active:scale-90 flex items-center justify-center shadow-xs"
+                    title="মেসেজ ও চ্যাট"
+                    aria-label="মেসেজ ও চ্যাট"
+                 >
+                    <MessageCircle size={18} />
+                    {unreadChatCount > 0 && (
+                      <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-red-600 text-white text-[9px] font-black rounded-full flex items-center justify-center border-2 border-white animate-pulse">
+                        {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                      </span>
+                    )}
+                 </button>
+
+                 {/* 3-line Menu Button (swapped from BottomNav) */}
+                 <button
+                    onClick={() => setIsMenuOpen(true)}
+                    className="relative p-2 sm:p-2.5 rounded-2xl bg-gray-50 hover:bg-red-50 text-gray-700 hover:text-red-600 border border-gray-200 transition-all active:scale-90 flex items-center justify-center shadow-xs"
+                    title="মেনু"
+                    aria-label="মেনু"
+                 >
+                    <Menu size={18} />
+                 </button>
               </div>
             </div>
           </header>
@@ -2449,7 +2459,7 @@ export default function App() {
                                     onChange={e => setFilterBloodGroup(e.target.value)}
                                 >
                                     <option value="All">সকল গ্রুপ</option>
-                                    {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(bg => <option key={bg} value={bg}>{bg}</option>)}
+                                    {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Bombay Blood Group'].map(bg => <option key={bg} value={bg}>{bg}</option>)}
                                 </select>
                             </div>
 
@@ -2678,7 +2688,7 @@ export default function App() {
                                 
 
                                 <div className="flex gap-2 overflow-x-auto pb-4 scrollbar-hide">
-                                    {['All', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(group => (
+                                    {['All', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Bombay Blood Group'].map(group => (
                                         <button
                                             key={group}
                                             onClick={() => setFilterBloodGroup(group)}
@@ -2853,9 +2863,17 @@ export default function App() {
             activeView={view as any} 
             onViewChange={setView} 
             onAddClick={() => setShowAddChoice(true)} 
-            onMenuClick={() => setIsMenuOpen(true)}
+            onProfileClick={() => {
+              if (user) {
+                setView(view === 'profile' ? 'home' : 'profile');
+              } else {
+                handleGoogleSignIn();
+              }
+            }}
+            userPhoto={myProfile?.photoURL || user?.photoURL}
+            userName={myProfile?.name || user?.displayName}
+            isLoggedIn={!!user}
             profileCompletion={profileCompletion}
-            hasUnreadMessages={hasUnreadMessages}
           />
 
           <AnimatePresence>
@@ -2880,6 +2898,7 @@ export default function App() {
               <ChatInterface 
                 currentUser={user} 
                 currentProfile={myProfile} 
+                donors={donors}
                 initialOtherUid={chatOtherUid} 
                 onClose={() => {
                   setShowChats(false);
@@ -2926,11 +2945,7 @@ export default function App() {
 
           <BasicInfoModal
             isOpen={showBasicInfoModal}
-            onClose={() => {
-              if (isBasicInfoSubmitted) {
-                setShowBasicInfoModal(false);
-              }
-            }}
+            onClose={() => setShowBasicInfoModal(false)}
             initialData={{
               name: myProfile?.name || user?.displayName || guestBasicInfo?.name || '',
               bloodGroup: myProfile?.bloodGroup || guestBasicInfo?.bloodGroup || '',
@@ -3273,11 +3288,11 @@ function ProfileView({
 
   const handleShare = async () => {
     if (referralLink) {
-      const shareMessage = `রক্তের প্রয়োজনে ও রক্তদানে সহযোগিতায় ঘুরে আসতে পারেন সম্পূর্ণ বাংলা ইন্টারফেসের ডিজিটাল প্ল্যাটফর্ম "আমার ব্লাড ব্যাংক"।\n\n${referralLink}`;
+      const shareMessage = `রক্তের প্রয়োজনে ও রক্তদানে সহযোগিতায় ঘুরে আসতে পারেন সম্পূর্ণ বাংলা ইন্টারফেসের ডিজিটাল প্ল্যাটফর্ম "মুক্তাগাছা ব্লাড ব্যাংক"।\n\n${referralLink}`;
       if (navigator.share) {
         try {
           await navigator.share({
-            title: 'আমার ব্লাড ব্যাংক',
+            title: 'মুক্তাগাছা ব্লাড ব্যাংক',
             text: shareMessage,
           });
         } catch (err: any) {
@@ -3414,11 +3429,6 @@ function ProfileView({
 
   const handleSave = async () => {
     if (loading) return;
-
-    if (formData.name && formData.name.trim() !== '' && !isBengaliName(formData.name.trim())) {
-      alert('অনুগ্রহ করে আপনার নাম শুধুমাত্র বাংলায় লিখুন');
-      return;
-    }
 
     // Validation
     const submittedUsername = formData.username || formData.ownReferralCode;
@@ -4304,7 +4314,7 @@ function ProfileView({
                     <CustomSelect 
                         label="রক্তের গ্রুপ নির্বাচন করুন"
                         value={formData.bloodGroup || 'O+'}
-                        options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']}
+                        options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Bombay Blood Group']}
                         onChange={val => setFormData({...formData, bloodGroup: val})}
                         placeholder="রক্তের গ্রুপ"
                     />
@@ -4581,7 +4591,7 @@ function ProfileView({
                                 const url = URL.createObjectURL(blob);
                                 const link = document.createElement('a');
                                 link.href = url;
-                                link.download = `আমার_ব্লাড_ব্যাংক_প্রোফাইল_ব্যাকআপ_${formData.name || 'রক্তদাতা'}.json`;
+                                link.download = `মুক্তাগাছা_ব্লাড_ব্যাংক_প্রোফাইল_ব্যাকআপ_${formData.name || 'রক্তদাতা'}.json`;
                                 link.click();
                                 URL.revokeObjectURL(url);
                             }}

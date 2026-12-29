@@ -4,12 +4,11 @@ import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/src/lib/firebase';
 import { Donor } from '@/src/types';
 import { LOCATIONS, UPAZILAS, UNIONS, MUKTAGACHA_DATA } from '@/src/constants';
-import { isBengaliName } from '@/src/utils/profile';
 import { selectMultipleContacts } from '@/src/utils/contactPicker';
 import ContactPickerModal, { PhoneContact } from '@/src/components/ContactPickerModal';
 import { AnimatePresence } from 'motion/react';
 
-const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Bombay Blood Group'];
 
 interface AdminDonorFormModalProps {
   mode: 'add' | 'edit';
@@ -105,10 +104,6 @@ const AdminDonorFormModal: React.FC<AdminDonorFormModalProps> = ({
     if (saving) return;
 
     const trimmedName = formData.name?.trim() || '';
-    if (trimmedName !== '' && !isBengaliName(trimmedName)) {
-      setErrorMsg('অনুগ্রহ করে রক্তদাতার নাম শুধুমাত্র বাংলায় লিখুন');
-      return;
-    }
 
     setErrorMsg('');
     setSaving(true);
@@ -258,7 +253,7 @@ const AdminDonorFormModal: React.FC<AdminDonorFormModalProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-[11px] font-black text-gray-600 mb-1">রক্তদাতার নাম (বাংলায়)</label>
+              <label className="block text-[11px] font-black text-gray-600 mb-1">রক্তদাতার নাম</label>
               <input
                 type="text"
                 value={formData.name || ''}

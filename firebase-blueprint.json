@@ -9,7 +9,7 @@
         "photoURL": { "type": "string" },
         "phone": { "type": "string" },
         "email": { "type": "string" },
-        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Bombay Blood Group"] },
         "lastDonationDate": { "type": "string" },
         "division": { "type": "string" },
         "district": { "type": "string" },

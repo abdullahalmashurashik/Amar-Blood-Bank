@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { collection, doc, setDoc, addDoc, onSnapshot, query, orderBy, where, getDoc } from 'firebase/firestore';
+import { collection, doc, setDoc, addDoc, onSnapshot, query, orderBy, where, getDoc, limit } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from '../lib/firebase';
-import { MessageCircle, Send, ArrowLeft, User, Clock, Check, CornerUpLeft, Copy, X, CheckCircle2 } from 'lucide-react';
+import { MessageCircle, Send, ArrowLeft, Check, CornerUpLeft, Copy, X, CheckCircle2, Search, UserPlus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Donor } from '../types';
 
@@ -33,22 +33,26 @@ interface ChatInterfaceProps {
   currentProfile: Donor | null;
   onClose: () => void;
   initialOtherUid?: string | null;
+  donors?: Donor[];
 }
 
 export const ChatInterface: React.FC<ChatInterfaceProps> = ({
   currentUser,
   currentProfile,
   onClose,
-  initialOtherUid
+  initialOtherUid,
+  donors = []
 }) => {
   const [chats, setChats] = useState<ChatRoom[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showNewChatList, setShowNewChatList] = useState(false);
   const [donorsMap, setDonorsMap] = useState<{ [uid: string]: Donor }>({});
   const [loadingChats, setLoadingChats] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const subscribedUidsRef = useRef<Set<string>>(new Set());
+  const subscribedUidsRef = useRef<Map<string, () => void>>(new Map());
 
   // Threaded reply states
   const [replyToMessage, setReplyToMessage] = useState<ChatMessage | null>(null);
@@ -135,10 +139,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     }
 
     uidsToLoad.forEach(uid => {
-      // If we are already subscribed to this user, skip
       if (subscribedUidsRef.current.has(uid)) return;
 
-      subscribedUidsRef.current.add(uid);
       const unsub = onSnapshot(doc(db, 'donors', uid), (docSnap) => {
         if (docSnap.exists()) {
           setDonorsMap(prev => ({
@@ -148,18 +150,28 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         }
       }, (error) => {
         console.error(`Error loading donor profile for ${uid}:`, error);
-        subscribedUidsRef.current.delete(uid); // Allow retry if error
+        subscribedUidsRef.current.delete(uid);
       });
+      subscribedUidsRef.current.set(uid, unsub);
     });
   }, [chats, initialOtherUid, currentUser?.uid]);
 
-  // Set up active chats list in real-time
+  useEffect(() => {
+    const subs = subscribedUidsRef.current;
+    return () => {
+      subs.forEach(unsub => unsub());
+      subs.clear();
+    };
+  }, []);
+
+  // Set up active chats list in real-time (bounded query)
   useEffect(() => {
     if (!currentUser?.uid) return;
 
     const q = query(
       collection(db, 'chats'),
-      where('participants', 'array-contains', currentUser.uid)
+      where('participants', 'array-contains', currentUser.uid),
+      limit(50)
     );
 
     const unsubChats = onSnapshot(q, (snapshot) => {
@@ -185,31 +197,38 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
     return () => unsubChats();
   }, [currentUser?.uid]);
 
-  // Handle direct navigation to a chat when opening profile or starting a chat
-  useEffect(() => {
-    if (!currentUser?.uid || !initialOtherUid) return;
-
-    const startDirectChat = async () => {
-      const chatId = [currentUser.uid, initialOtherUid].sort().join('_');
+  const startDirectChat = async (targetUid: string) => {
+    if (!currentUser?.uid || !targetUid || targetUid === currentUser.uid) return;
+    try {
+      const chatId = [currentUser.uid, targetUid].sort().join('_');
       const chatRef = doc(db, 'chats', chatId);
       const chatSnap = await getDoc(chatRef);
 
       if (!chatSnap.exists()) {
         const newChat = {
-          participants: [currentUser.uid, initialOtherUid],
+          participants: [currentUser.uid, targetUid],
           lastMessage: 'কথোপকথন শুরু হয়েছে।',
           lastMessageAt: new Date().toISOString(),
-          lastMessageSender: currentUser.uid
+          lastMessageSender: currentUser.uid,
+          unreadBy: []
         };
         await setDoc(chatRef, newChat);
       }
       setActiveChatId(chatId);
-    };
+      setShowNewChatList(false);
+      setSearchQuery('');
+    } catch (error) {
+      console.error('Error starting chat:', error);
+    }
+  };
 
-    startDirectChat();
+  // Handle direct navigation to a chat when opening profile or starting a chat
+  useEffect(() => {
+    if (!currentUser?.uid || !initialOtherUid) return;
+    startDirectChat(initialOtherUid);
   }, [currentUser?.uid, initialOtherUid]);
 
-  // Load messages for the active chat in real-time
+  // Load messages for the active chat in real-time (bounded query)
   useEffect(() => {
     if (!activeChatId) {
       setMessages([]);
@@ -218,7 +237,8 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
 
     const q = query(
       collection(db, 'chats', activeChatId, 'messages'),
-      orderBy('createdAt', 'asc')
+      orderBy('createdAt', 'asc'),
+      limit(100)
     );
 
     const unsubMessages = onSnapshot(q, (snapshot) => {
@@ -286,7 +306,32 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
 
   const activeChat = chats.find(c => c.id === activeChatId);
   const otherParticipantUid = activeChat?.participants.find(p => p !== currentUser?.uid);
-  const otherParticipant = otherParticipantUid ? donorsMap[otherParticipantUid] : undefined;
+  const fallbackDonor = otherParticipantUid ? donors.find(d => d.uid === otherParticipantUid) : undefined;
+  const otherParticipant = (otherParticipantUid ? donorsMap[otherParticipantUid] : undefined) || fallbackDonor;
+
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const filteredChats = trimmedQuery
+    ? chats.filter(chat => {
+        const otherUid = chat.participants.find(p => p !== currentUser?.uid);
+        const otherDonor = (otherUid ? donorsMap[otherUid] : undefined) || donors.find(d => d.uid === otherUid);
+        const name = (otherDonor?.name || '').toLowerCase();
+        const bg = (otherDonor?.bloodGroup || '').toLowerCase();
+        return name.includes(trimmedQuery) || bg.includes(trimmedQuery) || (chat.lastMessage || '').toLowerCase().includes(trimmedQuery);
+      })
+    : chats;
+
+  const availableMembers = donors
+    .filter(d => d.uid && d.uid !== currentUser?.uid && d.name)
+    .filter(d => {
+      if (!trimmedQuery) return true;
+      return (
+        (d.name || '').toLowerCase().includes(trimmedQuery) ||
+        (d.bloodGroup || '').toLowerCase().includes(trimmedQuery) ||
+        (d.area || '').toLowerCase().includes(trimmedQuery) ||
+        (d.upazila || '').toLowerCase().includes(trimmedQuery)
+      );
+    })
+    .slice(0, 25);
 
   return (
     <motion.div
@@ -300,70 +345,145 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         <div className="p-4 border-b border-gray-50 flex items-center justify-between bg-red-600 text-white">
           <div className="flex items-center gap-2">
             <MessageCircle size={22} className="fill-white/10" />
-            <h2 className="text-lg font-black tracking-tight">বার্তা এবং চ্যাট</h2>
+            <h2 className="text-lg font-black tracking-tight">মেসেজ</h2>
           </div>
-          <button
-            onClick={onClose}
-            className="px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl text-xs font-bold transition-all"
-          >
-            বন্ধ করুন
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowNewChatList(prev => !prev)}
+              className="px-2.5 py-1.5 bg-white/15 hover:bg-white/25 rounded-xl text-xs font-bold transition-all flex items-center gap-1"
+              title="নতুন চ্যাট শুরু করুন"
+            >
+              <UserPlus size={14} />
+              <span>{showNewChatList ? 'চ্যাট তালিকা' : 'নতুন চ্যাট'}</span>
+            </button>
+            <button
+              onClick={onClose}
+              className="px-2.5 py-1.5 bg-white/10 hover:bg-white/20 rounded-xl text-xs font-bold transition-all"
+            >
+              বন্ধ
+            </button>
+          </div>
+        </div>
+
+        {/* Search Input */}
+        <div className="p-3 border-b border-gray-100 bg-white">
+          <div className="relative">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="নাম বা রক্তের গ্রুপ দিয়ে খুঁজুন..."
+              className="w-full pl-9 pr-3 py-2 bg-gray-100 rounded-2xl text-xs font-bold text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-red-100 focus:bg-white transition-all"
+            />
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
-          {loadingChats ? (
-            <div className="flex flex-col items-center justify-center h-48 gap-2">
-              <div className="w-6 h-6 border-2 border-red-500 border-t-transparent rounded-full animate-spin"></div>
-              <p className="text-xs font-bold text-gray-400">মেসেজ লোড হচ্ছে...</p>
-            </div>
-          ) : chats.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-64 text-center p-6 text-gray-400">
-              <MessageCircle size={40} className="stroke-[1.5] mb-3 text-gray-300" />
-              <p className="text-sm font-bold">এখনো কোনো মেসেজ নেই</p>
-              <p className="text-xs mt-1 text-gray-400">রক্তদাতার প্রোফাইল থেকে "সরাসরি মেসেজ পাঠান" বাটনে ক্লিক করে চ্যাট শুরু করতে পারেন।</p>
-            </div>
-          ) : (
-            chats.map(chat => {
-              const otherUid = chat.participants.find(p => p !== currentUser?.uid);
-              const otherDonor = otherUid ? donorsMap[otherUid] : undefined;
-              const otherName = otherDonor?.name || 'রক্তদাতা';
-              const otherPhoto = otherDonor?.photoURL;
-              const isActive = chat.id === activeChatId;
-
-              return (
-                <button
-                  key={chat.id}
-                  onClick={() => setActiveChatId(chat.id)}
-                  className={`w-full flex items-center gap-3 p-3 rounded-2xl text-left transition-all border ${isActive ? 'bg-red-50 border-red-100/50' : 'bg-white hover:bg-gray-50/50 border-gray-50'}`}
-                >
-                  <div className="relative shrink-0">
-                    <div className="w-12 h-12 rounded-full overflow-hidden bg-red-50 border border-gray-100 flex items-center justify-center">
-                      {otherPhoto ? (
-                        <img src={otherPhoto} alt={otherName} className="w-full h-full object-cover" />
+          {showNewChatList || trimmedQuery ? (
+            <>
+              <p className="text-[10px] font-black text-gray-400 uppercase tracking-wider px-1">
+                সকল সদস্য ({availableMembers.length})
+              </p>
+              {availableMembers.length === 0 ? (
+                <p className="text-xs font-bold text-gray-400 text-center py-8">কোনো সদস্য পাওয়া যায়নি</p>
+              ) : (
+                availableMembers.map(member => (
+                  <button
+                    key={member.uid}
+                    onClick={() => startDirectChat(member.uid)}
+                    className="w-full flex items-center gap-3 p-2.5 rounded-2xl text-left transition-all border bg-white hover:bg-red-50/40 border-gray-100"
+                  >
+                    <div className="w-10 h-10 rounded-full overflow-hidden bg-red-50 border border-gray-100 flex items-center justify-center shrink-0">
+                      {member.photoURL ? (
+                        <img src={member.photoURL} alt={member.name} className="w-full h-full object-cover" />
                       ) : (
-                        <div className="text-red-500 font-black text-lg">{otherName.charAt(0)}</div>
+                        <span className="text-red-500 font-black text-sm">{(member.name || 'র').charAt(0)}</span>
                       )}
                     </div>
-                    {chat.unreadBy?.includes(currentUser?.uid) && (
-                      <span className="absolute top-0 right-0 w-3 h-3 bg-red-600 border-2 border-white rounded-full"></span>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <p className={`text-sm truncate ${chat.unreadBy?.includes(currentUser?.uid) ? 'font-black text-gray-900' : 'font-bold text-gray-700'}`}>{otherName}</p>
-                      {chat.lastMessageAt && (
-                        <p className={`text-[9px] font-bold ${chat.unreadBy?.includes(currentUser?.uid) ? 'text-red-600' : 'text-gray-400'}`}>
-                          {new Date(chat.lastMessageAt).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' })}
-                        </p>
-                      )}
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-black text-gray-800 truncate">{member.name}</p>
+                      <p className="text-[10px] font-bold text-gray-400 truncate">
+                        {[member.bloodGroup, member.area || member.upazila].filter(Boolean).join(' • ')}
+                      </p>
                     </div>
-                    <p className={`text-xs truncate mt-0.5 ${chat.unreadBy?.includes(currentUser?.uid) ? 'font-black text-gray-800' : 'font-bold text-gray-500'}`}>
-                      {chat.lastMessageSender === currentUser?.uid ? 'আপনি: ' : ''}{chat.lastMessage}
-                    </p>
-                  </div>
+                    <span className="text-[10px] font-black text-red-600 bg-red-50 px-2.5 py-1 rounded-full shrink-0">
+                      মেসেজ
+                    </span>
+                  </button>
+                ))
+              )}
+              {trimmedQuery && filteredChats.length > 0 && (
+                <p className="text-[10px] font-black text-gray-400 uppercase tracking-wider px-1 pt-2">
+                  পূর্ববর্তী কথোপকথন
+                </p>
+              )}
+            </>
+          ) : null}
+
+          {!showNewChatList && (
+            loadingChats ? (
+              <div className="flex flex-col items-center justify-center h-48 gap-2">
+                <div className="w-6 h-6 border-2 border-red-500 border-t-transparent rounded-full animate-spin"></div>
+                <p className="text-xs font-bold text-gray-400">মেসেজ লোড হচ্ছে...</p>
+              </div>
+            ) : filteredChats.length === 0 && !trimmedQuery ? (
+              <div className="flex flex-col items-center justify-center h-64 text-center p-6 text-gray-400">
+                <MessageCircle size={40} className="stroke-[1.5] mb-3 text-gray-300" />
+                <p className="text-sm font-bold">এখনো কোনো মেসেজ নেই</p>
+                <p className="text-xs mt-1 text-gray-400">ওপরের "নতুন চ্যাট" বাটনে ক্লিক করে যেকোনো সদস্যের সাথে চ্যাট শুরু করুন।</p>
+                <button
+                  type="button"
+                  onClick={() => setShowNewChatList(true)}
+                  className="mt-4 px-4 py-2 bg-red-600 text-white rounded-2xl text-xs font-black shadow-md active:scale-95 transition-all"
+                >
+                  নতুন চ্যাট শুরু করুন
                 </button>
-              );
-            })
+              </div>
+            ) : (
+              filteredChats.map(chat => {
+                const otherUid = chat.participants.find(p => p !== currentUser?.uid);
+                const otherDonor = (otherUid ? donorsMap[otherUid] : undefined) || donors.find(d => d.uid === otherUid);
+                const otherName = otherDonor?.name || 'রক্তদাতা';
+                const otherPhoto = otherDonor?.photoURL;
+                const isActive = chat.id === activeChatId;
+
+                return (
+                  <button
+                    key={chat.id}
+                    onClick={() => setActiveChatId(chat.id)}
+                    className={`w-full flex items-center gap-3 p-3 rounded-2xl text-left transition-all border ${isActive ? 'bg-red-50 border-red-100/50' : 'bg-white hover:bg-gray-50/50 border-gray-50'}`}
+                  >
+                    <div className="relative shrink-0">
+                      <div className="w-12 h-12 rounded-full overflow-hidden bg-red-50 border border-gray-100 flex items-center justify-center">
+                        {otherPhoto ? (
+                          <img src={otherPhoto} alt={otherName} className="w-full h-full object-cover" />
+                        ) : (
+                          <div className="text-red-500 font-black text-lg">{otherName.charAt(0)}</div>
+                        )}
+                      </div>
+                      {chat.unreadBy?.includes(currentUser?.uid) && (
+                        <span className="absolute top-0 right-0 w-3 h-3 bg-red-600 border-2 border-white rounded-full"></span>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between">
+                        <p className={`text-sm truncate ${chat.unreadBy?.includes(currentUser?.uid) ? 'font-black text-gray-900' : 'font-bold text-gray-700'}`}>{otherName}</p>
+                        {chat.lastMessageAt && (
+                          <p className={`text-[9px] font-bold ${chat.unreadBy?.includes(currentUser?.uid) ? 'text-red-600' : 'text-gray-400'}`}>
+                            {new Date(chat.lastMessageAt).toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' })}
+                          </p>
+                        )}
+                      </div>
+                      <p className={`text-xs truncate mt-0.5 ${chat.unreadBy?.includes(currentUser?.uid) ? 'font-black text-gray-800' : 'font-bold text-gray-500'}`}>
+                        {chat.lastMessageSender === currentUser?.uid ? 'আপনি: ' : ''}{chat.lastMessage}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })
+            )
           )}
         </div>
       </div>

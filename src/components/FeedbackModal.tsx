@@ -102,7 +102,7 @@ export default function FeedbackModal({ isOpen, onClose, currentUser, currentPro
                 </div>
                 <div className="flex items-center gap-1 bg-red-50 text-red-600 text-[10px] font-black px-3 py-1.5 rounded-full">
                   <Heart size={10} className="fill-current" />
-                  <span>মানবতার কল্যাণে - আমার ব্লাড ব্যাংক</span>
+                  <span>মানবতার কল্যাণে - মুক্তাগাছা ব্লাড ব্যাংক</span>
                 </div>
               </motion.div>
             ) : (

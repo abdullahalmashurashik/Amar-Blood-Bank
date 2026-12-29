@@ -49,11 +49,11 @@ export default function ReferralDashboard({ user, profile, donors, onBack }: Ref
 
   const handleShare = async () => {
     if (referralLink) {
-      const shareMessage = `রক্তের প্রয়োজনে ও রক্তদানে সহযোগিতায় ঘুরে আসতে পারেন সম্পূর্ণ বাংলা ইন্টারফেসের ডিজিটাল প্ল্যাটফর্ম "আমার ব্লাড ব্যাংক"।\n\n${referralLink}`;
+      const shareMessage = `রক্তের প্রয়োজনে ও রক্তদানে সহযোগিতায় ঘুরে আসতে পারেন সম্পূর্ণ বাংলা ইন্টারফেসের ডিজিটাল প্ল্যাটফর্ম "মুক্তাগাছা ব্লাড ব্যাংক"।\n\n${referralLink}`;
       if (navigator.share) {
         try {
           await navigator.share({
-            title: 'আমার ব্লাড ব্যাংক',
+            title: 'মুক্তাগাছা ব্লাড ব্যাংক',
             text: shareMessage,
           });
         } catch (err: any) {

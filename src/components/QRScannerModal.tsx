@@ -85,7 +85,7 @@ export default function QRScannerModal({ onClose, onScanSuccess }: QRScannerModa
       if (donorUid) {
         onScanSuccess(donorUid);
       } else {
-        setCameraError("সঠিক কিউআর কোড পাওয়া যায়নি। দয়া করে আমার ব্লাড ব্যাংকের প্রোফাইল কিউআর কোডটি স্ক্যান করুন।");
+        setCameraError("সঠিক কিউআর কোড পাওয়া যায়নি। দয়া করে মুক্তাগাছা ব্লাড ব্যাংকের প্রোফাইল কিউআর কোডটি স্ক্যান করুন।");
         // Restart scanner after 3 seconds
         setTimeout(() => {
           startScanner();

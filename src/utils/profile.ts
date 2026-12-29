@@ -1,12 +1,10 @@
 import { Donor } from '../types';
 
 /**
- * Checks if a name contains only Bengali characters, spaces, dots, and hyphens.
+ * Checks if a name is non-empty (names are allowed in any language).
  */
 export const isBengaliName = (text: string): boolean => {
-  if (!text) return false;
-  const regex = /^[\u0980-\u09FF\s\.\-]+$/;
-  return regex.test(text);
+  return Boolean(text && text.trim().length > 0);
 };
 
 /**
@@ -19,7 +17,7 @@ export const hasSubmittedBasicInfo = (donor: Partial<Donor> | null | undefined):
   const phone = donor.phone ? donor.phone.trim() : '';
   
   const validName = name.length >= 2;
-  const validBloodGroup = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].includes(bloodGroup);
+  const validBloodGroup = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Bombay Blood Group'].includes(bloodGroup);
   const validPhone = phone.length >= 10 && !phone.includes('XXXXXXXXX');
   
   return Boolean(validName && validBloodGroup && validPhone);

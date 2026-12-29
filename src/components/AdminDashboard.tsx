@@ -15,11 +15,11 @@ import { selectMultipleContacts } from '@/src/utils/contactPicker';
 import ContactPickerModal, { PhoneContact } from '@/src/components/ContactPickerModal';
 import { compressImage } from '@/src/lib/imageUtils';
 import LocationPickerMap from '@/src/components/LocationPickerMap';
-import { is100PercentProfileComplete, hasBlueBadge, getDonorTimestamp, isBengaliName } from '@/src/utils/profile';
+import { is100PercentProfileComplete, hasBlueBadge, getDonorTimestamp } from '@/src/utils/profile';
 
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line, AreaChart, Area } from 'recharts';
 
-const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Bombay Blood Group'];
 const RELATIONS = ['নিজে', 'ভাই', 'বোন', 'ছেলে', 'মেয়ে', 'বাবা', 'মা', 'বন্ধু', 'আত্মীয়'];
 
 function getFacebookPhotoURL(url: string | null | undefined): string | null {
@@ -442,11 +442,6 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
   const handleUpdateDonor = async () => {
     if (!editingDonorId) return;
 
-    if (editDonorData.name && editDonorData.name.trim() !== '' && !isBengaliName(editDonorData.name.trim())) {
-      alert('অনুগ্রহ করে রক্তদাতার নাম শুধুমাত্র বাংলায় লিখুন');
-      return;
-    }
-
     setLoading(true);
     try {
         let locationType: 'city_corporation' | 'union' | undefined;
@@ -637,7 +632,7 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
     // Title text
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 28px sans-serif';
-    ctx.fillText('আমার ব্লাড ব্যাংক - রক্তদাতার তালিকা', padding, 50);
+    ctx.fillText('মুক্তাগাছা ব্লাড ব্যাংক - রক্তদাতার তালিকা', padding, 50);
 
     // Subtitle/Metadata
     ctx.font = '16px sans-serif';
@@ -702,7 +697,7 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
     // Footer note
     ctx.fillStyle = '#9ca3af';
     ctx.font = 'italic 11px sans-serif';
-    ctx.fillText('মানবতার কল্যাণে - আমার ব্লাড ব্যাংক', padding, canvasHeight - 30);
+    ctx.fillText('মানবতার কল্যাণে - মুক্তাগাছা ব্লাড ব্যাংক', padding, canvasHeight - 30);
 
     // Convert canvas to image and generate PDF
     const imgData = canvas.toDataURL('image/jpeg', 1.0);

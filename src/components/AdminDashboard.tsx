@@ -1,8 +1,9 @@
 import * as XLSX from 'xlsx';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useDeferredValue, useCallback } from 'react';
 import { jsPDF } from 'jspdf';
 import ProfileMergeModal from '@/src/components/ProfileMergeModal';
 import AdminAccountMergeModal from '@/src/components/AdminAccountMergeModal';
+import AdminDonorFormModal from '@/src/components/AdminDonorFormModal';
 import { Donor, BloodRequest, Admin, Claim, MergeLog } from '@/src/types';
 import { doc, deleteDoc, updateDoc, collection, addDoc, onSnapshot, serverTimestamp, setDoc, getDoc, query, orderBy, limit } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from '@/src/lib/firebase';
@@ -197,35 +198,42 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
     return unsub;
   }, []);
 
-  // Data for Analytics Charts
-  const bloodGroupData = BLOOD_GROUPS.map(bg => ({
-    name: bg,
-    value: donors.filter(d => d.bloodGroup === bg).length
-  }));
+  // Data for Analytics Charts (memoized to prevent lag on typing/filtering)
+  const bloodGroupData = useMemo(
+    () =>
+      BLOOD_GROUPS.map(bg => ({
+        name: bg,
+        value: donors.filter(d => d.bloodGroup === bg).length
+      })),
+    [donors]
+  );
 
   const CHART_COLORS = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316'];
 
-  const last6Months = Array.from({ length: 6 }).map((_, i) => {
-    const d = new Date();
-    d.setMonth(d.getMonth() - i);
-    return {
-      name: d.toLocaleString('bn-BD', { month: 'short' }),
-      requests: 0,
-      completed: 0,
-      month: d.getMonth(),
-      year: d.getFullYear()
-    };
-  }).reverse();
+  const last6Months = useMemo(() => {
+    const months = Array.from({ length: 6 }).map((_, i) => {
+      const d = new Date();
+      d.setMonth(d.getMonth() - i);
+      return {
+        name: d.toLocaleString('bn-BD', { month: 'short' }),
+        requests: 0,
+        completed: 0,
+        month: d.getMonth(),
+        year: d.getFullYear()
+      };
+    }).reverse();
 
-  bloodRequests.forEach(req => {
-    if (!req.createdAt) return;
-    const date = new Date((req.createdAt as any)?.seconds ? (req.createdAt as any).seconds * 1000 : (req.createdAt as any));
-    const monthData = last6Months.find(m => m.month === date.getMonth() && m.year === date.getFullYear());
-    if (monthData) {
-      monthData.requests++;
-      if (req.status === 'Completed') monthData.completed++;
-    }
-  });
+    bloodRequests.forEach(req => {
+      if (!req.createdAt) return;
+      const date = new Date((req.createdAt as any)?.seconds ? (req.createdAt as any).seconds * 1000 : (req.createdAt as any));
+      const monthData = months.find(m => m.month === date.getMonth() && m.year === date.getFullYear());
+      if (monthData) {
+        monthData.requests++;
+        if (req.status === 'Completed') monthData.completed++;
+      }
+    });
+    return months;
+  }, [bloodRequests]);
 
   useEffect(() => {
     if (isSuperAdmin && activeTab === 'admins') {
@@ -273,122 +281,26 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
      }
   }
   
-  // Editing State
+  // Editing & Add New Donor Modal State (form fields isolated in AdminDonorFormModal for zero typing lag)
   const [editingDonorId, setEditingDonorId] = useState<string | null>(null);
   const [editDonorData, setEditDonorData] = useState<Partial<Donor>>({});
-  
-  // Admin Add New Donor State
   const [showAddDonorForm, setShowAddDonorForm] = useState(false);
-  const [newDonorData, setNewDonorData] = useState<Partial<Donor>>({
-    name: '',
-    phone: '',
-    secondaryPhone: '',
-    whatsapp: '',
-    imo: '',
-    email: '',
-    facebookURL: '',
-    photoURL: '',
-    coverURL: '',
-    bloodGroup: '',
-    division: '',
-    district: '',
-    upazila: '',
-    union: '',
-    area: '',
-    lastDonationDate: '',
-  });
+  const [visibleDonorCount, setVisibleDonorCount] = useState(40);
+  const deferredDonorSearch = useDeferredValue(donorSearch);
 
-  const [pickedContacts, setPickedContacts] = useState<PhoneContact[]>([]);
-  const [showContactPicker, setShowContactPicker] = useState(false);
+  useEffect(() => {
+    setVisibleDonorCount(40);
+  }, [deferredDonorSearch, adminContactFilter]);
 
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const handleCloseDonorFormModal = useCallback(() => {
+    setShowAddDonorForm(false);
+    setEditingDonorId(null);
+    setEditDonorData({});
+  }, []);
 
-  const handleAddDonorByAdmin = async () => {
-    if (loading) return;
-
-    if (newDonorData.name && newDonorData.name.trim() !== '' && !isBengaliName(newDonorData.name.trim())) {
-      alert('অনুগ্রহ করে রক্তদাতার নাম শুধুমাত্র বাংলায় লিখুন');
-      return;
-    }
-
-    setLoading(true);
-    setSaveSuccess(false);
-    try {
-        console.log('Attempting to add donor with data:', newDonorData);
-        let locationType: 'city_corporation' | 'union' | undefined;
-        // Normalizing to ensure consistency with constants.ts (Mymensingh সদর/সিটি কর্পোরেশন)
-        if (newDonorData.upazila === "ময়মনসিংহ সদর" && newDonorData.union === "ময়মনসিংহ সিটি কর্পোরেশন") {
-            locationType = 'city_corporation';
-        } else if (newDonorData.upazila === "ময়মনসিংহ সদর") {
-            locationType = 'union';
-        }
-
-        const generatedUid = 'admin_' + Date.now().toString();
-
-        const dataToSave = {
-            name: newDonorData.name?.trim() || 'অজ্ঞাত সদস্য',
-            phone: newDonorData.phone?.trim() || '',
-            secondaryPhone: newDonorData.secondaryPhone?.trim() || '',
-            whatsapp: newDonorData.whatsapp?.trim() || '',
-            imo: newDonorData.imo?.trim() || '',
-            email: newDonorData.email?.trim() || '',
-            facebookURL: newDonorData.facebookURL?.trim() || '',
-            photoURL: newDonorData.photoURL?.trim() || '',
-            coverURL: newDonorData.coverURL?.trim() || '',
-            bloodGroup: newDonorData.bloodGroup || '',
-            division: newDonorData.division || '',
-            district: newDonorData.district || '',
-            upazila: newDonorData.upazila || '',
-            union: newDonorData.union || '',
-            area: newDonorData.area?.trim() || '',
-            lastDonationDate: newDonorData.lastDonationDate || '',
-            locationType: locationType || '',
-            uid: generatedUid,
-            donationHistory: newDonorData.lastDonationDate ? [newDonorData.lastDonationDate] : [],
-            isProfileComplete: true, 
-            createdAt: new Date().toISOString(),
-            referralCount: 0,
-            verificationStatus: 'none',
-            donationCount: 0
-        };
-
-        console.log('Final data to save to Firestore:', dataToSave);
-        await setDoc(doc(db, 'donors', generatedUid), dataToSave);
-        console.log('Firestore setDoc successful');
-        
-        setSaveSuccess(true);
-        onUpdate();
-        
-        // Success feedback before closing
-        setTimeout(() => {
-            setNewDonorData({
-                name: '',
-                phone: '',
-                secondaryPhone: '',
-                whatsapp: '',
-                imo: '',
-                email: '',
-                facebookURL: '',
-                photoURL: '',
-                coverURL: '',
-                bloodGroup: '',
-                division: '',
-                district: '',
-                upazila: '',
-                union: '',
-                area: '',
-                lastDonationDate: '',
-            });
-            setShowAddDonorForm(false);
-            setSaveSuccess(false);
-        }, 2000);
-    } catch (e: any) {
-        console.error('Error adding donor:', e);
-        alert('যোগ করতে ব্যর্থ: ' + (e.message || 'Error'));
-    } finally {
-        setLoading(false);
-    }
-  };
+  const handleDonorFormSaved = useCallback(() => {
+    onUpdate();
+  }, [onUpdate]);
   
   const [editingRequestId, setEditingRequestId] = useState<string | null>(null);
   const [editRequestData, setEditRequestData] = useState<Partial<BloodRequest>>({});
@@ -592,33 +504,51 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
     }
   };
 
-  const filteredDonors = [...donors]
-    .sort((a, b) => getDonorTimestamp(b) - getDonorTimestamp(a))
-    .filter(d => {
+  const milestoneUnverified = useMemo(
+    () =>
+      donors.filter(d => {
+        const count = d.donationCount || (d.donationHistory ? d.donationHistory.length : 0);
+        return count >= 3 && !d.isVerified;
+      }),
+    [donors]
+  );
+
+  const sortedDonors = useMemo(() => {
+    const withTs = donors.map(d => ({ donor: d, ts: getDonorTimestamp(d) }));
+    withTs.sort((a, b) => b.ts - a.ts);
+    return withTs.map(item => item.donor);
+  }, [donors]);
+
+  const filteredDonors = useMemo(() => {
+    const s = deferredDonorSearch.toLowerCase();
+    return sortedDonors.filter(d => {
+      if (adminContactFilter === 'incomplete') {
         const phone = d.phone ? d.phone.trim() : '';
         const hasPhone = phone !== '' && !phone.includes('XXXXXXXXX');
         const hasFb = d.facebookURL && d.facebookURL.trim() !== '';
         const hasWa = d.whatsapp && d.whatsapp.trim() !== '';
         const hasEmail = d.email && d.email.trim() !== '';
-        const isIncomplete = !hasPhone && !hasFb && !hasWa && !hasEmail;
+        if (hasPhone || hasFb || hasWa || hasEmail) return false;
+      }
 
-        if (adminContactFilter === 'incomplete' && !isIncomplete) return false;
+      if (!s) return true;
+      const name = (d.name || '').toLowerCase();
+      const phoneStr = d.phone || '';
+      const area = (d.area || '').toLowerCase();
+      const district = (d.district || '').toLowerCase();
+      const upazila = (d.upazila || '').toLowerCase();
+      const union = (d.union || '').toLowerCase();
 
-        const s = donorSearch.toLowerCase();
-        const name = (d.name || '').toLowerCase();
-        const phoneStr = d.phone || '';
-        const area = (d.area || '').toLowerCase();
-        const district = (d.district || '').toLowerCase();
-        const upazila = (d.upazila || '').toLowerCase();
-        const union = (d.union || '').toLowerCase();
-        
-        return name.includes(s) || 
-               phoneStr.includes(s) || 
-               area.includes(s) || 
-               union.includes(s) ||
-               district.includes(s) ||
-               upazila.includes(s);
+      return (
+        name.includes(s) ||
+        phoneStr.includes(s) ||
+        area.includes(s) ||
+        union.includes(s) ||
+        district.includes(s) ||
+        upazila.includes(s)
+      );
     });
+  }, [sortedDonors, deferredDonorSearch, adminContactFilter]);
 
   const handleExportDonorsCSV = () => {
     const headers = ['Name', 'Phone', 'Email', 'Blood Group', 'Division', 'District', 'Upazila', 'Union', 'Area', 'Last Donation Date', 'Facebook URL'];
@@ -1366,14 +1296,7 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                     </div>
 
                     {/* Milestone 3+ Donation Alert Banner */}
-                    {(() => {
-                        const milestoneUnverified = donors.filter(d => {
-                            const count = d.donationCount || (d.donationHistory ? d.donationHistory.length : 0);
-                            return count >= 3 && !d.isVerified;
-                        });
-
-                        if (milestoneUnverified.length === 0) return null;
-
+                    {milestoneUnverified.length > 0 && (() => {
                         return (
                             <div className="bg-gradient-to-r from-amber-50 via-amber-100/70 to-yellow-50 border-2 border-amber-300 rounded-3xl p-4 sm:p-5 shadow-md flex flex-col gap-3">
                                 <div className="flex items-center justify-between gap-2 border-b border-amber-200/80 pb-2.5">
@@ -1441,13 +1364,13 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                         );
                     })()}
                     
-                    <div className="flex justify-start items-center gap-2">
+                    <div className="flex flex-wrap justify-start items-center gap-2">
                         <button 
-                            onClick={() => setShowAddDonorForm(!showAddDonorForm)}
+                            onClick={() => setShowAddDonorForm(true)}
                             className="text-xs bg-red-600 hover:bg-red-700 text-white font-black py-2.5 px-4 rounded-xl flex items-center gap-1.5 transition-all shadow-md shadow-red-50"
                         >
                             <UserPlus size={14} />
-                            {showAddDonorForm ? 'নতুন রক্তদাতা ফর্ম বন্ধ করুন' : 'নতুন রক্তদাতা যোগ করুন'}
+                            নতুন রক্তদাতা যোগ করুন
                         </button>
                         <button 
                             onClick={handleExportDonorsPDF}
@@ -1466,7 +1389,7 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                     </div>
 
                     <div className="space-y-3">
-                        {filteredDonors.map(donor => (
+                        {filteredDonors.slice(0, visibleDonorCount).map(donor => (
                             <div key={donor.uid} className="relative bg-white p-3.5 sm:p-4 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-3 transition-all hover:shadow-md">
                                 <div className="w-12 h-12 rounded-full border-2 border-red-100 p-0.5 bg-white shrink-0 overflow-hidden">
                                     {(() => {
@@ -1542,6 +1465,14 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                                 </div>
                             </div>
                         ))}
+                    {filteredDonors.length > visibleDonorCount && (
+                        <button
+                            onClick={() => setVisibleDonorCount(prev => prev + 40)}
+                            className="w-full py-3 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 rounded-2xl text-xs font-black transition-colors"
+                        >
+                            আরও দেখুন ({filteredDonors.length - visibleDonorCount} জন বাকি)
+                        </button>
+                    )}
                     {filteredDonors.length === 0 && (
                         <div className="text-center py-10 text-gray-400 italic text-sm">কোনো রক্তদাতা পাওয়া যায়নি</div>
                     )}
@@ -2049,23 +1980,14 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                 currentAdmin={currentAdmin}
             />
         )}
-        <AnimatePresence>
-            {showContactPicker && (
-                <ContactPickerModal 
-                    contacts={pickedContacts}
-                    onClose={() => setShowContactPicker(false)}
-                    onSelect={(contact) => {
-                        setNewDonorData(prev => ({
-                            ...prev,
-                            name: contact.name,
-                            phone: contact.phone,
-                            photoURL: contact.icon || prev.photoURL
-                        }));
-                        setShowContactPicker(false);
-                    }}
-                />
-            )}
-        </AnimatePresence>
+        {(showAddDonorForm || editingDonorId) && (
+            <AdminDonorFormModal
+                mode={editingDonorId ? 'edit' : 'add'}
+                initialDonor={editingDonorId ? editDonorData : null}
+                onClose={handleCloseDonorFormModal}
+                onSaved={handleDonorFormSaved}
+            />
+        )}
     </div>
   );
 }

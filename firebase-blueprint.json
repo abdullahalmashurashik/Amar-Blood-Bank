@@ -122,6 +122,38 @@
         "createdAt": { "type": "string" }
       },
       "required": ["senderUid", "text", "createdAt"]
+    },
+    "CorrectionSuggestion": {
+      "title": "CorrectionSuggestion",
+      "description": "A user-submitted suggestion to correct a donor's profile information.",
+      "type": "object",
+      "properties": {
+        "targetDonorUid": { "type": "string", "maxLength": 128 },
+        "targetDonorName": { "type": "string", "maxLength": 200 },
+        "suggestedByUid": { "type": "string", "maxLength": 128 },
+        "suggestedByName": { "type": "string", "maxLength": 200 },
+        "suggestedByEmail": { "type": "string", "maxLength": 200 },
+        "suggestedData": { "type": "object" },
+        "originalData": { "type": "object" },
+        "reason": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetDonorUid", "targetDonorName", "suggestedByUid", "suggestedByName", "suggestedByEmail", "suggestedData", "originalData", "reason", "status", "createdAt"]
+    },
+    "Feedback": {
+      "title": "Feedback",
+      "description": "User feedback, bug report, or suggestion.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 200 },
+        "contact": { "type": "string", "maxLength": 200 },
+        "type": { "type": "string", "enum": ["suggestion", "bug", "other"] },
+        "message": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "contact", "type", "message", "createdAt"]
     }
   },
   "firestore": {
@@ -148,6 +180,14 @@
     "/merge_logs/{logId}": {
       "schema": "MergeLog",
       "description": "Logs of all profile merge operations performed by admins."
+    },
+    "/correction_suggestions/{suggestionId}": {
+      "schema": "CorrectionSuggestion",
+      "description": "User-submitted suggestions to correct donor profiles, reviewed by admins."
+    },
+    "/feedback/{feedbackId}": {
+      "schema": "Feedback",
+      "description": "User feedback and bug reports."
     },
     "/chats/{chatId}": {
       "schema": "Chat",

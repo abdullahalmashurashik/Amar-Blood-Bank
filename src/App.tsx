@@ -1410,14 +1410,11 @@ export default function App() {
   // Expose toggle to window for SideMenu access
   useEffect(() => {
     (window as any).toggleHealthTips = () => setShowHealthTips(true);
-    (window as any).openFacebookGroupPopup = () => setShowFacebookPopup(true);
     return () => { 
       delete (window as any).toggleHealthTips; 
-      delete (window as any).openFacebookGroupPopup;
     };
   }, []);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [showFacebookPopup, setShowFacebookPopup] = useState(true);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [showQRScanner, setShowQRScanner] = useState(false);
   const [showSetupModal, setShowSetupModal] = useState(false);
@@ -2893,75 +2890,6 @@ export default function App() {
           </AnimatePresence>
 
           <HealthTipsModal isOpen={showHealthTips} onClose={() => setShowHealthTips(false)} />
-
-          {/* Facebook Group Popup Bar / Modal */}
-          <AnimatePresence>
-            {showFacebookPopup && (
-              <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center p-3 sm:p-4 pointer-events-none">
-                <motion.div 
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  onClick={() => setShowFacebookPopup(false)}
-                  className="absolute inset-0 bg-black/50 backdrop-blur-[2px] pointer-events-auto"
-                />
-                <motion.div 
-                  initial={{ y: 50, opacity: 0, scale: 0.95 }}
-                  animate={{ y: 0, opacity: 1, scale: 1 }}
-                  exit={{ y: 50, opacity: 0, scale: 0.95 }}
-                  transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-                  className="relative w-full max-w-md bg-white rounded-3xl shadow-2xl border border-blue-100 p-5 sm:p-6 pointer-events-auto overflow-hidden"
-                >
-                  {/* Decorative background glow */}
-                  <div className="absolute -top-12 -right-12 w-32 h-32 bg-blue-400/10 rounded-full blur-2xl pointer-events-none" />
-                  
-                  <div className="flex items-start justify-between mb-4">
-                    <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-blue-50 flex items-center justify-center text-[#1877F2] shadow-sm border border-blue-100/50">
-                        <Facebook size={26} className="fill-[#1877F2]/10" />
-                      </div>
-                      <div>
-                        <h3 className="text-base sm:text-lg font-black text-gray-900 tracking-tight">ফেসবুক গ্রুপ</h3>
-                        <p className="text-xs text-gray-500 font-medium">আমাদের অফিসিয়াল কমিউনিটিতে যুক্ত থাকুন</p>
-                      </div>
-                    </div>
-                    <button 
-                      onClick={() => setShowFacebookPopup(false)}
-                      className="p-2 hover:bg-gray-100 rounded-full text-gray-400 hover:text-gray-700 transition-colors"
-                      title="বন্ধ করুন"
-                    >
-                      <X size={20} />
-                    </button>
-                  </div>
-
-                  <div className="bg-blue-50/60 rounded-2xl p-4 border border-blue-100/60 mb-5">
-                    <p className="text-xs sm:text-sm font-bold text-gray-800 leading-relaxed text-center">
-                      রক্তদানের আপডেট, জরুরি রক্তের অনুরোধ ও বিভিন্ন সাহায্য পেতে আমাদের ব্লাড ব্যাংক ফেসবুক গ্রুপে জয়েন করুন।
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-2.5">
-                    <a
-                      href="https://www.facebook.com/groups/795930106910671/?ref=share&mibextid=NSMWBT"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => setShowFacebookPopup(false)}
-                      className="flex-1 bg-[#1877F2] hover:bg-[#166fe5] text-white font-black py-3 px-4 rounded-xl shadow-lg shadow-blue-500/25 transition-all active:scale-95 flex items-center justify-center gap-2 text-sm"
-                    >
-                      <Facebook size={18} />
-                      <span>Facebook গ্রুপ জয়েন করুন</span>
-                    </a>
-                    <button
-                      onClick={() => setShowFacebookPopup(false)}
-                      className="bg-gray-100 hover:bg-gray-200 text-gray-600 font-bold py-3 px-4 rounded-xl text-sm transition-all"
-                    >
-                      পরে
-                    </button>
-                  </div>
-                </motion.div>
-              </div>
-            )}
-          </AnimatePresence>
 
           <FeedbackModal 
             isOpen={showFeedbackModal} 

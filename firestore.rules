@@ -3,13 +3,56 @@ service cloud.firestore {
   match /databases/{database}/documents {
     
     // --- Global Helpers ---
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
     function isSignedIn() { return request.auth != null; }
     function isAdmin() { 
       return isSignedIn() && (
-        request.auth.token.email == "abdullahalmashurashik@gmail.com" ||
+        (request.auth.token.email == "abdullahalmashurashik@gmail.com" && request.auth.token.email_verified == true) ||
         request.auth.uid == "4iBg0ZOqyyUlhDLDHBE2wAGBShM2" ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.token.email))
+        (request.auth.token.email != null && request.auth.token.email_verified == true && exists(/databases/$(database)/documents/admins/$(request.auth.token.email)))
       ); 
+    }
+    function isValidOptionalStringField(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isValidDonorPatchMap(m) {
+      return m is map &&
+        m.keys().hasOnly(['name', 'phone', 'bloodGroup', 'division', 'district', 'upazila', 'union', 'area', 'facebookURL', 'whatsapp']) &&
+        isValidOptionalStringField(m, 'name', 200) &&
+        isValidOptionalStringField(m, 'phone', 50) &&
+        isValidOptionalStringField(m, 'bloodGroup', 10) &&
+        isValidOptionalStringField(m, 'division', 100) &&
+        isValidOptionalStringField(m, 'district', 100) &&
+        isValidOptionalStringField(m, 'upazila', 100) &&
+        isValidOptionalStringField(m, 'union', 150) &&
+        isValidOptionalStringField(m, 'area', 200) &&
+        isValidOptionalStringField(m, 'facebookURL', 500) &&
+        isValidOptionalStringField(m, 'whatsapp', 50);
+    }
+    function isValidCorrectionSuggestion(data) {
+      return data.keys().hasAll(['targetDonorUid', 'targetDonorName', 'suggestedByUid', 'suggestedByName', 'suggestedByEmail', 'suggestedData', 'originalData', 'reason', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['targetDonorUid', 'targetDonorName', 'suggestedByUid', 'suggestedByName', 'suggestedByEmail', 'suggestedData', 'originalData', 'reason', 'status', 'createdAt']) &&
+        data.targetDonorUid is string && data.targetDonorUid.size() > 0 && data.targetDonorUid.size() <= 128 &&
+        data.targetDonorName is string && data.targetDonorName.size() <= 200 &&
+        data.suggestedByUid is string && data.suggestedByUid.size() <= 128 &&
+        data.suggestedByName is string && data.suggestedByName.size() <= 200 &&
+        data.suggestedByEmail is string && data.suggestedByEmail.size() <= 200 &&
+        isValidDonorPatchMap(data.suggestedData) &&
+        isValidDonorPatchMap(data.originalData) &&
+        data.reason is string && data.reason.size() > 0 && data.reason.size() <= 2000 &&
+        data.status in ['pending', 'approved', 'rejected'];
+    }
+    function isValidFeedback(data) {
+      return data.keys().hasAll(['uid', 'name', 'contact', 'type', 'message', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'contact', 'type', 'message', 'createdAt']) &&
+        data.uid is string && data.uid.size() <= 128 &&
+        data.name is string && data.name.size() <= 200 &&
+        data.contact is string && data.contact.size() <= 200 &&
+        data.type in ['suggestion', 'bug', 'other'] &&
+        data.message is string && data.message.size() > 0 && data.message.size() <= 4000 &&
+        data.createdAt is string && data.createdAt.size() <= 64;
     }
 
     // --- Global Safety Net ---
@@ -73,6 +116,34 @@ service cloud.firestore {
     match /cleaning_logs/{logId} {
       allow read, create: if isAdmin();
       allow update, delete: if false;
+    }
+
+    match /correction_suggestions/{suggestionId} {
+      allow get: if isValidId(suggestionId) && (isAdmin() || (isSignedIn() && existing().suggestedByUid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().suggestedByUid == request.auth.uid);
+      allow create: if isValidId(suggestionId) &&
+        isSignedIn() &&
+        isValidCorrectionSuggestion(incoming()) &&
+        incoming().suggestedByUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(suggestionId) &&
+        isAdmin() &&
+        isValidCorrectionSuggestion(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+        existing().status == 'pending' &&
+        incoming().status in ['approved', 'rejected'];
+      allow delete: if isValidId(suggestionId) && isAdmin();
+    }
+
+    match /feedback/{feedbackId} {
+      allow get: if isValidId(feedbackId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidId(feedbackId) &&
+        isSignedIn() &&
+        isValidFeedback(incoming()) &&
+        incoming().uid == request.auth.uid;
+      allow update, delete: if isValidId(feedbackId) && isAdmin();
     }
 
     match /chats/{chatId} {

@@ -217,20 +217,9 @@ export default function BloodStockCard({
               {item.group}
             </span>
 
-            <span className={`text-[8px] sm:text-[9px] font-black px-1.5 py-0.5 rounded-full border leading-none whitespace-nowrap ${item.statusColor.bg} ${item.statusColor.text} ${item.statusColor.border}`}>
-              {item.statusLabel}
-            </span>
-
             <span className="text-[9px] sm:text-[10px] font-bold text-gray-700 leading-tight whitespace-nowrap">
               {toBanglaNumber(item.availableCount)} জন
             </span>
-
-            <div className="w-full bg-gray-200/70 h-1 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${item.statusColor.bar}`}
-                style={{ width: `${item.availabilityPct}%` }}
-              />
-            </div>
           </motion.div>
         ))}
       </div>

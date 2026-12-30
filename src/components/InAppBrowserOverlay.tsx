@@ -33,7 +33,7 @@ export default function InAppBrowserOverlay({ onDismiss }: InAppBrowserOverlayPr
 
   const handleCopyLink = async () => {
     try {
-      const currentUrl = window.location.href.replace('ais-pre-', 'amarbloodbank.netlify.app');
+      const currentUrl = window.location.href.replace('ais-pre-', 'muktagachabloodbank.netlify.app');
       await navigator.clipboard.writeText(currentUrl);
       setCopied(true);
       confetti({ particleCount: 30, spread: 40, origin: { y: 0.8 } });
@@ -46,7 +46,7 @@ export default function InAppBrowserOverlay({ onDismiss }: InAppBrowserOverlayPr
   const handleOpenInDefaultBrowser = () => {
     const cleanUrl = window.location.href
       .replace(/^https?:\/\//, '')
-      .replace('ais-pre-', 'amarbloodbank.netlify.app');
+      .replace('ais-pre-', 'muktagachabloodbank.netlify.app');
     
     // Android Intent format to force open Chrome or default system browser
     const intentUrl = `intent://${cleanUrl}#Intent;scheme=https;action=android.intent.action.VIEW;end`;

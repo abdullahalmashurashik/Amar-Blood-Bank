@@ -1100,7 +1100,7 @@ export default function App() {
       if (/Android/i.test(navigator.userAgent)) {
         const cleanUrl = window.location.href
           .replace(/^https?:\/\//, '')
-          .replace('ais-pre-', 'amarbloodbank.netlify.app');
+          .replace('ais-pre-', 'muktagachabloodbank.netlify.app');
         window.location.href = `intent://${cleanUrl}#Intent;scheme=https;action=android.intent.action.VIEW;end`;
       }
     }
@@ -3262,7 +3262,7 @@ function ProfileView({
   const [showCopyToast, setShowCopyToast] = useState(false);
 
   const referralCode = profile?.username || profile?.ownReferralCode;
-  const PREVIEW_URL = 'https://amarbloodbank.netlify.app';
+  const PREVIEW_URL = 'https://muktagachabloodbank.netlify.app';
 
   // Find numeric referral number for current profile (creation order)
   const getReferralNumber = (uid: string) => {

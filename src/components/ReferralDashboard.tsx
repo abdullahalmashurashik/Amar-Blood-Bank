@@ -14,7 +14,7 @@ export default function ReferralDashboard({ user, profile, donors, onBack }: Ref
   const [copied, setCopied] = useState(false);
 
   const referralCode = profile?.username || profile?.ownReferralCode;
-  const PREVIEW_URL = 'https://amarbloodbank.netlify.app';
+  const PREVIEW_URL = 'https://muktagachabloodbank.netlify.app';
 
   // Find numeric referral number for current profile (creation order)
   const getReferralNumber = (uid: string) => {

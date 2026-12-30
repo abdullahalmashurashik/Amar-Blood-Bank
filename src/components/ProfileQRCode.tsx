@@ -16,7 +16,7 @@ export default function ProfileQRCode({ donorUid, name, forceEnlarged = false, o
   const [showEnlarged, setShowEnlarged] = useState(false);
 
   useEffect(() => {
-    const baseUrl = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : 'https://amarbloodbank.netlify.app/';
+    const baseUrl = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}` : 'https://muktagachabloodbank.netlify.app/';
     const profileUrl = `${baseUrl}?donor=${donorUid}`;
     QRCode.toDataURL(profileUrl, {
       margin: 2,

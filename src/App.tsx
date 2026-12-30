@@ -91,7 +91,7 @@ const DonorCard: React.FC<{
   isMe?: boolean, 
   onProfileClick: (uid: string) => void,
   onIncompleteContactClick?: () => void
-}> = ({ donor, showDetails, isMe, onProfileClick, onIncompleteContactClick }) => {
+}> = React.memo(({ donor, showDetails, isMe, onProfileClick, onIncompleteContactClick }) => {
   const [showQR, setShowQR] = useState(false);
   const donationCount = donor.donationHistory?.length || 0;
   const lastDonationDate = donor.donationHistory && donor.donationHistory.length > 0 ? donor.donationHistory[donor.donationHistory.length - 1] : donor.lastDonationDate;
@@ -153,11 +153,8 @@ const DonorCard: React.FC<{
   };
 
   return (
-    <motion.div 
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className="bg-white p-4 sm:p-5 rounded-3xl sm:rounded-[28px] border border-gray-100/90 shadow-[0_4px_24px_rgba(0,0,0,0.04)] ring-1 ring-gray-100/60 transition-all hover:shadow-md w-full max-w-full overflow-hidden box-border"
+    <div 
+      className="perf-card bg-white p-4 sm:p-5 rounded-3xl sm:rounded-[28px] border border-gray-100/90 shadow-xs ring-1 ring-gray-100/60 w-full max-w-full overflow-hidden box-border"
     >
       <div className="flex flex-row items-center gap-3.5 sm:gap-5 min-w-0 w-full">
         {/* Left: Avatar with Badge */}
@@ -165,7 +162,7 @@ const DonorCard: React.FC<{
           <div className="relative">
             <div className="w-16 h-16 sm:w-22 sm:h-22 rounded-full border-2 border-red-600 p-0.5 bg-white overflow-hidden shadow-sm">
               {!!displayPhoto ? (
-                <img src={displayPhoto} alt={donor.name} className="w-full h-full rounded-full object-cover" referrerPolicy="no-referrer" />
+                <img src={displayPhoto} alt={donor.name} loading="lazy" decoding="async" className="w-full h-full rounded-full object-cover" referrerPolicy="no-referrer" />
               ) : (
                 <div className="w-full h-full rounded-full bg-red-50 flex items-center justify-center text-red-600 font-black text-xl sm:text-3xl">
                   {donor.name?.charAt(0)}
@@ -250,7 +247,7 @@ const DonorCard: React.FC<{
                       className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 p-1.5 shadow-sm"
                       title="ফোন করুন"
                     >
-                      <img src={ICONS.phone} alt="Phone" className="w-full h-full object-contain" />
+                      <img src={ICONS.phone} alt="Phone" loading="lazy" decoding="async" className="w-full h-full object-contain" />
                     </a>
                   )}
                   
@@ -262,7 +259,7 @@ const DonorCard: React.FC<{
                       className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 p-0.5 shadow-sm"
                       title="ফেসবুক"
                     >
-                      <img src={ICONS.facebook} alt="Facebook" className="w-full h-full object-contain scale-105" />
+                      <img src={ICONS.facebook} alt="Facebook" loading="lazy" decoding="async" className="w-full h-full object-contain scale-105" />
                     </a>
                   )}
 
@@ -274,7 +271,7 @@ const DonorCard: React.FC<{
                       className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 p-0 shadow-sm"
                       title="হোয়াটসঅ্যাপ"
                     >
-                      <img src={ICONS.whatsapp} alt="WhatsApp" className="w-full h-full object-contain scale-[1.15]" />
+                      <img src={ICONS.whatsapp} alt="WhatsApp" loading="lazy" decoding="async" className="w-full h-full object-contain scale-[1.15]" />
                     </a>
                   )}
 
@@ -284,7 +281,7 @@ const DonorCard: React.FC<{
                       className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 p-1.5 shadow-sm"
                       title="ইমু"
                     >
-                      <img src={ICONS.imo} alt="Imo" className="w-full h-full object-contain" />
+                      <img src={ICONS.imo} alt="Imo" loading="lazy" decoding="async" className="w-full h-full object-contain" />
                     </a>
                   )}
 
@@ -296,7 +293,7 @@ const DonorCard: React.FC<{
                       className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 p-1.5 shadow-sm"
                       title="ইনস্টাগ্রাম"
                     >
-                      <img src={ICONS.instagram} alt="Instagram" className="w-full h-full object-contain" />
+                      <img src={ICONS.instagram} alt="Instagram" loading="lazy" decoding="async" className="w-full h-full object-contain" />
                     </a>
                   )}
 
@@ -306,7 +303,7 @@ const DonorCard: React.FC<{
                       className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-gray-50 hover:bg-gray-100 border border-gray-200/80 flex items-center justify-center transition-all active:scale-95 shrink-0 p-1.5 shadow-sm"
                       title="ইমেইল"
                     >
-                      <img src={ICONS.email} alt="Email" className="w-full h-full object-contain" />
+                      <img src={ICONS.email} alt="Email" loading="lazy" decoding="async" className="w-full h-full object-contain" />
                     </a>
                   )}
 
@@ -360,7 +357,7 @@ const DonorCard: React.FC<{
       
       {/* Visual warning banner inside the card when showDetails is false and it's not the user's own card */}
       {!showDetails && !isMe && (
-        <div className="mt-3.5 p-2.5 bg-amber-50 border border-amber-200/60 rounded-xl flex items-center gap-2 text-[10px] sm:text-xs font-bold text-amber-700 animate-pulse">
+        <div className="mt-3.5 p-2.5 bg-amber-50 border border-amber-200/60 rounded-xl flex items-center gap-2 text-[10px] sm:text-xs font-bold text-amber-700">
           <div className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
           <span>রক্তদাতার যোগাযোগের তথ্য দেখতে আপনার প্রোফাইল সম্পূর্ণ করুন।</span>
           <button 
@@ -384,9 +381,9 @@ const DonorCard: React.FC<{
           onCloseForceEnlarged={() => setShowQR(false)}
         />
       )}
-    </motion.div>
+    </div>
   );
-}
+});
 
 const getCompatibleDonorGroups = (patientBlood: string): string[] => {
   const p = (patientBlood || '').trim().toUpperCase();
@@ -1173,6 +1170,8 @@ export default function App() {
   const [filterUnion, setFilterUnion] = useState<string>('All');
   const [filterArea, setFilterArea] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
+  const [visibleAvailableCount, setVisibleAvailableCount] = useState(25);
+  const [visibleUnavailableCount, setVisibleUnavailableCount] = useState(20);
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [requestsViewMode, setRequestsViewMode] = useState<'list' | 'map'>('list');
   const [donationReminder, setDonationReminder] = useState<{show: boolean, lastDate: string} | null>(null);
@@ -2094,7 +2093,7 @@ export default function App() {
         </div>
       ) : (
         <>
-          <header className="bg-white/80 backdrop-blur-md sticky top-0 z-50 transition-colors border-b border-gray-100">
+          <header className="bg-white sticky top-0 z-50 border-b border-gray-100 shadow-xs">
             <div className="max-w-3xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
               {/* Left: Branding */}
               <div 
@@ -2743,24 +2742,25 @@ export default function App() {
                             return (
                                 <div className="space-y-4">
                                     <h3 className="text-sm font-black text-emerald-600 flex items-center gap-2 px-1">
-                                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                        <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
                                         রক্ত দিতে পারবে ({available.length})
                                     </h3>
                                     <div className="grid gap-4 w-full">
-                                        {available.map(donor => (
-                                            <motion.div
-                                                layout="position"
-                                                key={donor.uid}
-                                                initial={{ opacity: 0, y: 10 }}
-                                                animate={{ opacity: 1, y: 0 }}
-                                                exit={{ opacity: 0, y: -10 }}
-                                                transition={{ duration: 0.2 }}
-                                                className="w-full min-w-0 box-border"
-                                            >
+                                        {available.slice(0, visibleAvailableCount).map(donor => (
+                                            <div key={donor.uid} className="w-full min-w-0 box-border">
                                                 <DonorCard donor={donor} showDetails={!!user} isMe={donor.uid === user?.uid} onProfileClick={setSelectedDonorUid} onIncompleteContactClick={() => setShowCompletionPrompt(true)} />
-                                            </motion.div>
+                                            </div>
                                         ))}
                                     </div>
+                                    {available.length > visibleAvailableCount && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setVisibleAvailableCount(c => c + 25)}
+                                        className="w-full py-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-black text-xs rounded-2xl border border-emerald-200 transition-colors"
+                                      >
+                                        আরও রক্তদাতা দেখুন ({available.length - visibleAvailableCount} জন বাকি)
+                                      </button>
+                                    )}
                                 </div>
                             );
                         })()}
@@ -2793,21 +2793,22 @@ export default function App() {
                                         <span className="w-2 h-2 rounded-full bg-amber-500"></span>
                                         রক্ত দিতে পারবে না ({unavailable.length})
                                     </h3>
-                                    <div className="grid gap-4 opacity-70 w-full">
-                                        {unavailable.map(donor => (
-                                            <motion.div
-                                                layout="position"
-                                                key={donor.uid}
-                                                initial={{ opacity: 0, y: 10 }}
-                                                animate={{ opacity: 1, y: 0 }}
-                                                exit={{ opacity: 0, y: -10 }}
-                                                transition={{ duration: 0.2 }}
-                                                className="w-full min-w-0 box-border"
-                                            >
+                                    <div className="grid gap-4 opacity-80 w-full">
+                                        {unavailable.slice(0, visibleUnavailableCount).map(donor => (
+                                            <div key={donor.uid} className="w-full min-w-0 box-border">
                                                 <DonorCard donor={donor} showDetails={!!user} isMe={donor.uid === user?.uid} onProfileClick={setSelectedDonorUid} onIncompleteContactClick={() => setShowCompletionPrompt(true)} />
-                                            </motion.div>
+                                            </div>
                                         ))}
                                     </div>
+                                    {unavailable.length > visibleUnavailableCount && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setVisibleUnavailableCount(c => c + 20)}
+                                        className="w-full py-3 bg-amber-50 hover:bg-amber-100 text-amber-700 font-black text-xs rounded-2xl border border-amber-200 transition-colors"
+                                      >
+                                        আরও দেখুন ({unavailable.length - visibleUnavailableCount} জন বাকি)
+                                      </button>
+                                    )}
                                 </div>
                             );
                         })()}
@@ -3703,7 +3704,7 @@ function ProfileView({
 
       {/* Annual Donation Target Section */}
       <div className="mb-6 bg-white p-5 rounded-3xl border border-gray-100 shadow-sm relative overflow-hidden group">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/5 blur-3xl -mr-16 -mt-16 rounded-full" />
+        <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/5 -mr-16 -mt-16 rounded-full pointer-events-none" />
         
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2.5">
@@ -3796,7 +3797,7 @@ function ProfileView({
 
       {/* Milestone Badges Section */}
       <div className="mb-6 bg-white  p-5 rounded-3xl border border-gray-100  shadow-sm overflow-hidden relative group">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/5  blur-3xl -mr-16 -mt-16 rounded-full" />
+        <div className="absolute top-0 right-0 w-32 h-32 bg-red-500/5 -mr-16 -mt-16 rounded-full pointer-events-none" />
         
         <div className="flex flex-col items-center gap-1 mb-5 relative">
           <div className="p-1.5 bg-red-50  rounded-lg mb-1">

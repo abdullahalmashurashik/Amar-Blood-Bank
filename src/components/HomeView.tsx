@@ -196,7 +196,7 @@ const HomeView: React.FC<HomeViewProps> = ({
       <div className="pt-1">
         <div className="flex items-center justify-between mb-2 px-1">
           <span className="text-[11px] font-black text-gray-400 uppercase tracking-widest flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
             কুইক অ্যাকশন (Quick Actions)
           </span>
         </div>
@@ -281,15 +281,15 @@ const HomeView: React.FC<HomeViewProps> = ({
             </button>
             <button 
               onClick={onAddRequest}
-              className="flex-1 bg-red-500/30 backdrop-blur-md border border-white/20 text-white font-black py-3.5 rounded-2xl active:scale-95 transition-all text-sm"
+              className="flex-1 bg-red-500/40 border border-white/25 text-white font-black py-3.5 rounded-2xl active:scale-95 transition-all text-sm"
             >
               রক্তের রিকোয়েস্ট করুন
             </button>
           </div>
         </div>
-        {/* Decorative elements */}
-        <div className="absolute top-[-30px] right-[-30px] w-48 h-48 bg-red-500 rounded-full blur-3xl opacity-40"></div>
-        <div className="absolute bottom-[-50px] left-[-50px] w-64 h-64 bg-red-700 rounded-full blur-3xl opacity-40"></div>
+        {/* Lightweight decorative elements (no GPU blur filter) */}
+        <div className="absolute top-[-40px] right-[-40px] w-44 h-44 bg-white/10 rounded-full pointer-events-none"></div>
+        <div className="absolute bottom-[-60px] left-[-60px] w-56 h-56 bg-red-800/25 rounded-full pointer-events-none"></div>
       </motion.div>
 
       {/* Stats Grid */}

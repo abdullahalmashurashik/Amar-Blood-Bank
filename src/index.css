@@ -9,10 +9,16 @@
 
 @layer base {
   html, body {
-    @apply overflow-x-hidden w-full m-0 p-0 transition-colors duration-300;
-    touch-action: pan-y;
+    @apply w-full m-0 p-0 transition-colors duration-300;
+    overflow-x: clip;
     overscroll-behavior-x: none;
+    -webkit-overflow-scrolling: touch;
   }
+}
+
+.perf-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 160px;
 }
 
 /* Theme Styles */

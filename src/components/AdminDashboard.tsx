@@ -4,12 +4,13 @@ import { jsPDF } from 'jspdf';
 import ProfileMergeModal from '@/src/components/ProfileMergeModal';
 import AdminAccountMergeModal from '@/src/components/AdminAccountMergeModal';
 import AdminDonorFormModal from '@/src/components/AdminDonorFormModal';
-import { Donor, BloodRequest, Admin, Claim, MergeLog } from '@/src/types';
+import AdminOrganizationsTab from '@/src/components/AdminOrganizationsTab';
+import { Donor, BloodRequest, Admin, Claim, MergeLog, VolunteerOrganization } from '@/src/types';
 import { doc, deleteDoc, updateDoc, collection, addDoc, onSnapshot, serverTimestamp, setDoc, getDoc, query, orderBy, limit } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from '@/src/lib/firebase';
 import { PATIENT_PROBLEMS, MUKTAGACHA_DATA, LOCATIONS, UPAZILAS, UNIONS } from '@/src/constants';
 import CustomSelect from '@/src/components/ui/CustomSelect';
-import { Trash2, CheckCircle2, UserPlus, Clock, Search, Edit2, X, Save, ShieldCheck, Mail, Lock, Download, Menu, LogOut, ArrowLeft, ArrowRight, History, Contact, Droplet, AlertTriangle } from 'lucide-react';
+import { Trash2, CheckCircle2, UserPlus, Clock, Search, Edit2, X, Save, ShieldCheck, Mail, Lock, Download, Menu, LogOut, ArrowLeft, ArrowRight, History, Contact, Droplet, AlertTriangle, Building2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { selectMultipleContacts } from '@/src/utils/contactPicker';
 import ContactPickerModal, { PhoneContact } from '@/src/components/ContactPickerModal';
@@ -106,7 +107,7 @@ const getClosestMuktagachaLocation = (lat: number, lng: number) => {
 };
 
 export default function AdminDashboard({ donors, bloodRequests, onUpdate, currentAdmin, onBack, onLogout }: { donors: Donor[], bloodRequests: BloodRequest[], onUpdate: () => void, currentAdmin: Admin, onBack: () => void, onLogout: () => void }) {
-  const [activeTab, setActiveTab] = useState<'donors' | 'requests' | 'admins' | 'claims' | 'logs' | 'analytics' | 'incomplete_profiles' | 'cleaning_logs' | 'incomplete_donors' | 'duplicate_donors' | 'corrections'>('donors');
+  const [activeTab, setActiveTab] = useState<'donors' | 'requests' | 'admins' | 'claims' | 'logs' | 'analytics' | 'incomplete_profiles' | 'cleaning_logs' | 'incomplete_donors' | 'duplicate_donors' | 'corrections' | 'organizations'>('donors');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [donorSearch, setDonorSearch] = useState('');
@@ -115,12 +116,23 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
   const [adminContactFilter, setAdminContactFilter] = useState<'all' | 'incomplete'>('all');
   const [cleaningLogs, setCleaningLogs] = useState<any[]>([]);
   const [corrections, setCorrections] = useState<any[]>([]);
+  const [organizations, setOrganizations] = useState<VolunteerOrganization[]>([]);
 
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'correction_suggestions'), (snapshot) => {
       setCorrections(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
     }, (err) => {
       console.error("Error fetching corrections:", err);
+    });
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    const q = query(collection(db, 'organizations'), limit(200));
+    const unsub = onSnapshot(q, (snapshot) => {
+      setOrganizations(snapshot.docs.map(d => ({ id: d.id, ...(d.data() as Omit<VolunteerOrganization, 'id'>) })));
+    }, (err) => {
+      console.error("Error fetching organizations:", err);
     });
     return unsub;
   }, []);
@@ -799,6 +811,12 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
                         <Edit2 size={18} /> তথ্য সংশোধন প্রস্তাব ({corrections.filter((c: any) => c.status === 'pending').length})
                     </button>
                     <button 
+                        onClick={() => { setActiveTab('organizations'); setIsMenuOpen(false); }} 
+                        className={`flex items-center gap-4 px-4 py-4 rounded-2xl text-sm font-bold transition-all ${activeTab === 'organizations' ? 'bg-emerald-50 text-emerald-700 shadow-sm shadow-emerald-100/50' : 'text-gray-700 hover:bg-gray-50'}`}
+                    >
+                        <Building2 size={18} /> স্বেচ্ছাসেবী সংগঠন ({organizations.filter(o => o.status === 'pending').length})
+                    </button>
+                    <button 
                         onClick={() => { setActiveTab('logs' as any); setIsMenuOpen(false); }} 
                         className={`flex items-center gap-4 px-4 py-4 rounded-2xl text-sm font-bold transition-all ${activeTab === ('logs' as any) ? 'bg-red-50 text-red-600 shadow-sm shadow-red-100/50' : 'text-gray-700 hover:bg-gray-50'}`}
                     >
@@ -833,6 +851,10 @@ export default function AdminDashboard({ donors, bloodRequests, onUpdate, curren
             )}
           </AnimatePresence>
         </div>
+
+        {activeTab === 'organizations' && (
+            <AdminOrganizationsTab organizations={organizations} currentAdmin={currentAdmin} />
+        )}
 
         {activeTab === ('verifications' as any) && (
             <div className="flex flex-col gap-5">

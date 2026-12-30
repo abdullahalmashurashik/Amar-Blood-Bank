@@ -65,6 +65,25 @@ export interface Donor {
   imo?: string;
   coverURL?: string;
   instagramURL?: string;
+  isOnline?: boolean;
+  lastActiveAt?: number;
+  organizationName?: string;
+  organizationId?: string;
+}
+
+export interface VolunteerOrganization {
+  id?: string;
+  name: string;
+  logoURL?: string;
+  facebookPageURL?: string;
+  facebookGroupURL?: string;
+  phone?: string;
+  officeAddress?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  submittedByUid: string;
+  submittedByName: string;
+  createdAt?: any;
+  reviewedAt?: string;
 }
 
 export interface Claim {

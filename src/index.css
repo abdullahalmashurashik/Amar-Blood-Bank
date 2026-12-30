@@ -21,6 +21,15 @@
   contain-intrinsic-size: 160px;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Theme Styles */
 body.theme-dark {
   background-color: #0f172a !important;

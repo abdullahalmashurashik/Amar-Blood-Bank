@@ -22,7 +22,11 @@
         "donationCount": { "type": "number" },
         "verificationStatus": { "type": "string", "enum": ["none", "pending", "verified", "rejected"] },
         "isVerified": { "type": "boolean" },
-        "theme": { "type": "string", "enum": ["light", "dark"] }
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "isOnline": { "type": "boolean" },
+        "lastActiveAt": { "type": "number" },
+        "organizationName": { "type": "string", "maxLength": 200 },
+        "organizationId": { "type": "string", "maxLength": 128 }
       },
       "required": ["name", "phone", "bloodGroup", "uid"]
     },
@@ -154,6 +158,25 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "name", "contact", "type", "message", "createdAt"]
+    },
+    "VolunteerOrganization": {
+      "title": "VolunteerOrganization",
+      "description": "A volunteer organization in Muktagacha upazila, submitted by users and published after admin approval.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 200 },
+        "logoURL": { "type": "string", "maxLength": 250000 },
+        "facebookPageURL": { "type": "string", "maxLength": 500 },
+        "facebookGroupURL": { "type": "string", "maxLength": 500 },
+        "phone": { "type": "string", "maxLength": 50 },
+        "officeAddress": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "submittedByUid": { "type": "string", "maxLength": 128 },
+        "submittedByName": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["name", "status", "submittedByUid", "submittedByName", "createdAt"]
     }
   },
   "firestore": {
@@ -196,6 +219,10 @@
     "/chats/{chatId}/messages/{messageId}": {
       "schema": "Message",
       "description": "Sub-collection of messages within a conversation."
+    },
+    "/organizations/{orgId}": {
+      "schema": "VolunteerOrganization",
+      "description": "Muktagacha upazila volunteer organizations directory with admin approval workflow."
     }
   }
 }

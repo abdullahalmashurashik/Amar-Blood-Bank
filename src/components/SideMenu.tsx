@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, LogOut, ShieldCheck, Heart, Info, MessageCircle, MessageSquare, Settings, User, Moon, Sun, HelpCircle, Trash2, QrCode, Compass, Facebook } from 'lucide-react';
+import { X, LogOut, ShieldCheck, Heart, Info, MessageCircle, MessageSquare, Settings, User, Moon, Sun, HelpCircle, Trash2, QrCode, Compass, Facebook, Building2 } from 'lucide-react';
 import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import FAQSection from './FAQSection';
@@ -16,6 +16,7 @@ interface SideMenuProps {
   onGiveFeedback: () => void;
   onQRScanner: () => void;
   onNearMe: () => void;
+  onOrganizations?: () => void;
   userEmail?: string | null;
   userName?: string | null;
   userPhoto?: string | null;
@@ -35,6 +36,7 @@ const SideMenu: React.FC<SideMenuProps> = ({
   onGiveFeedback,
   onQRScanner,
   onNearMe,
+  onOrganizations,
   userEmail,
   userName,
   userPhoto,
@@ -116,6 +118,18 @@ const SideMenu: React.FC<SideMenuProps> = ({
                   </div>
                   <span className="font-bold text-gray-700 text-sm">রেফারেল ড্যাশবোর্ড</span>
                </button>
+
+               {onOrganizations && (
+                 <button 
+                  onClick={() => { onOrganizations(); onClose(); }}
+                  className="flex items-center gap-3 py-2.5 px-3 hover:bg-teal-50/70 rounded-xl transition-all group"
+                 >
+                    <div className="p-1.5 bg-teal-50 text-teal-600 group-hover:bg-teal-600 group-hover:text-white transition-colors rounded-lg">
+                      <Building2 size={18} />
+                    </div>
+                    <span className="font-bold text-gray-700 text-sm">স্বেচ্ছাসেবী সংগঠন</span>
+                 </button>
+               )}
 
                <button 
                 onClick={() => { onChats(); onClose(); }}

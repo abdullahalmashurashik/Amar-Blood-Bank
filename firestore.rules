@@ -54,6 +54,20 @@ service cloud.firestore {
         data.message is string && data.message.size() > 0 && data.message.size() <= 4000 &&
         data.createdAt is string && data.createdAt.size() <= 64;
     }
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['name', 'status', 'submittedByUid', 'submittedByName', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'logoURL', 'facebookPageURL', 'facebookGroupURL', 'phone', 'officeAddress', 'status', 'submittedByUid', 'submittedByName', 'createdAt', 'reviewedAt']) &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+        isValidOptionalStringField(data, 'logoURL', 250000) &&
+        isValidOptionalStringField(data, 'facebookPageURL', 500) &&
+        isValidOptionalStringField(data, 'facebookGroupURL', 500) &&
+        isValidOptionalStringField(data, 'phone', 50) &&
+        isValidOptionalStringField(data, 'officeAddress', 400) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.submittedByUid is string && data.submittedByUid.size() > 0 && data.submittedByUid.size() <= 128 &&
+        data.submittedByName is string && data.submittedByName.size() <= 200 &&
+        isValidOptionalStringField(data, 'reviewedAt', 64);
+    }
 
     // --- Global Safety Net ---
     match /{document=**} {
@@ -156,6 +170,20 @@ service cloud.firestore {
         allow create: if isSignedIn() && (chatId.matches('.*' + request.auth.uid + '.*')) && request.resource.data.senderUid == request.auth.uid;
         allow update, delete: if false;
       }
+    }
+
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId) && (existing().status == 'approved' || isAdmin() || (isSignedIn() && existing().submittedByUid == request.auth.uid));
+      allow list: if existing().status == 'approved' || isAdmin() || (isSignedIn() && existing().submittedByUid == request.auth.uid);
+      allow create: if isValidId(orgId) &&
+        isSignedIn() &&
+        isValidOrganization(incoming()) &&
+        ((incoming().submittedByUid == request.auth.uid && incoming().status == 'pending') || isAdmin()) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(orgId) &&
+        isAdmin() &&
+        isValidOrganization(incoming());
+      allow delete: if isValidId(orgId) && isAdmin();
     }
   }
 }

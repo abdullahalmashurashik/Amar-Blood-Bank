@@ -2,12 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { doc, getDoc, collection, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { db, OperationType, handleFirestoreError } from '@/src/lib/firebase';
 import { Donor, Review, Claim } from '@/src/types';
-import { Star, MapPin, History, ShieldCheck, ArrowLeft, Sparkles, User, MoreVertical, Share2, QrCode, Download, X, CheckCircle2, BadgeCheck, Phone, MessageCircle, Edit3 } from 'lucide-react';
+import { Star, MapPin, History, ShieldCheck, ArrowLeft, Sparkles, User, MoreVertical, Share2, QrCode, Download, X, CheckCircle2, BadgeCheck, Phone, MessageCircle, Edit3, Building2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import ReviewSection from './ReviewSection';
 import { getFacebookPhotoURL } from '../App';
 import ProfileQRCode from './ProfileQRCode';
-import { hasBlueBadge } from '../utils/profile';
+import { hasBlueBadge, isUserOnline } from '../utils/profile';
 
 import { jsPDF } from 'jspdf';
 import DonationHistoryLineChart from './DonationHistoryLineChart';
@@ -597,18 +597,7 @@ const DonorProfile: React.FC<DonorProfileProps> = ({
       <div className="max-w-2xl mx-auto px-4 py-6 space-y-6">
         {/* Profile Card */}
         <div className="bg-white p-8 rounded-[40px] border border-gray-100 shadow-xl shadow-gray-200/50 flex flex-col items-center text-center relative overflow-hidden">
-          {donor.coverURL ? (
-            <img 
-              src={donor.coverURL} 
-              alt="Cover" 
-              className="absolute top-0 left-0 w-full h-32 object-cover bg-gray-100" 
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-r from-red-600/10 to-rose-400/10 opacity-[0.15]"></div>
-          )}
-          
-          <div className="relative mt-4">
+          <div className="relative mt-2">
             <div className="w-32 h-32 rounded-full border-4 border-white shadow-2xl p-1 bg-white overflow-hidden">
               {!!displayPhoto ? (
                 <img src={displayPhoto} alt={donor.name} className="w-full h-full rounded-full object-cover" />
@@ -618,7 +607,14 @@ const DonorProfile: React.FC<DonorProfileProps> = ({
                 </div>
               )}
             </div>
-            <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-red-600 text-white px-4 py-1 rounded-full border-2 border-white shadow-lg font-black text-lg">
+            {isUserOnline(donor, currentUser?.uid) && (
+              <span
+                title="অনলাইনে আছেন"
+                aria-label="অনলাইনে আছেন"
+                className="absolute bottom-2 right-1 w-6 h-6 rounded-full bg-[#31A24C] border-[3px] border-white shadow-sm z-20"
+              />
+            )}
+            <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-red-600 text-white px-4 py-1 rounded-full border-2 border-white shadow-lg font-black text-lg z-10">
               {donor.bloodGroup}
             </div>
           </div>
@@ -653,6 +649,12 @@ const DonorProfile: React.FC<DonorProfileProps> = ({
                 })()}
               </span>
             </p>
+            {donor.organizationName && donor.organizationName.trim() !== '' && (
+              <p className="mt-2 px-3 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-100 text-xs font-black inline-flex items-center gap-1.5 max-w-full">
+                <Building2 size={13} className="shrink-0" />
+                <span className="truncate">{donor.organizationName}</span>
+              </p>
+            )}
           </div>
 
           {/* Eligibility Alert */}
@@ -684,11 +686,22 @@ const DonorProfile: React.FC<DonorProfileProps> = ({
                 };
 
                 return (
-                  <div className="flex flex-wrap justify-center gap-3 mt-4">
+                  <div className="flex flex-wrap items-center justify-center gap-3 mt-4">
                     {donor.phone && donor.phone.trim() !== "" && (
                       <a href={`tel:${donor.phone}`} className="p-1 hover:opacity-80 transition-opacity" title="কল করুন">
                         <img src={ICONS.phone} alt="Phone" className="w-10 h-10 object-contain" />
                       </a>
+                    )}
+                    {onStartChat && donor.uid && (!currentUser || currentUser.uid !== donor.uid) && (
+                      <button
+                        type="button"
+                        onClick={() => onStartChat(donor.uid)}
+                        className="w-10 h-10 rounded-full bg-[#0084FF] hover:bg-[#0073E6] text-white flex items-center justify-center shadow-sm transition-all active:scale-95"
+                        title="মেসেজ পাঠান"
+                        aria-label="মেসেজ পাঠান"
+                      >
+                        <MessageCircle size={20} className="fill-white/20" />
+                      </button>
                     )}
                     {donor.facebookURL && donor.facebookURL.trim() !== "" && (
                       <a href={donor.facebookURL.startsWith('http') ? donor.facebookURL : `https://${donor.facebookURL}`} target="_blank" rel="noreferrer" className="p-1 hover:opacity-80 transition-opacity flex items-center justify-center" title="ফেসবুক প্রোফাইল">
@@ -721,7 +734,7 @@ const DonorProfile: React.FC<DonorProfileProps> = ({
               })()}
 
               {currentUser && currentUser.uid !== donor.uid && onStartChat && (
-                <div className="w-full mt-5">
+                <div className="w-full mt-4">
                   <button
                     onClick={() => onStartChat(donor.uid)}
                     className="w-full py-3.5 px-6 bg-red-600 hover:bg-red-700 text-white rounded-2xl font-black text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-red-200/50 transition-all active:scale-95"

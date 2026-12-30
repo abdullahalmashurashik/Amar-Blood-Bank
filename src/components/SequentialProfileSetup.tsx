@@ -79,7 +79,6 @@ export default function SequentialProfileSetup({
 
   // Photos
   const [photoURL, setPhotoURL] = useState(profile?.photoURL || '');
-  const [coverURL, setCoverURL] = useState(profile?.coverURL || '');
   const [useCustomPhoto, setUseCustomPhoto] = useState(false);
 
   // Address
@@ -141,7 +140,6 @@ export default function SequentialProfileSetup({
       if (profile.facebookURL) setFacebookURL(profile.facebookURL);
       if (profile.instagramURL) setInstagramURL(profile.instagramURL);
       if (profile.photoURL) setPhotoURL(profile.photoURL);
-      if (profile.coverURL) setCoverURL(profile.coverURL);
       if (profile.division) setDivision(profile.division);
       if (profile.district) setDistrict(profile.district);
       if (profile.upazila) setUpazila(profile.upazila);
@@ -311,7 +309,6 @@ export default function SequentialProfileSetup({
         facebookURL: facebookURL.trim(),
         instagramURL: instagramURL.trim(),
         photoURL: finalPhoto,
-        coverURL: coverURL.trim(),
         division,
         district,
         upazila,

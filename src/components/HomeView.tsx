@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { 
   Droplet, Users, History, Eye, Search, PlusCircle, ShieldCheck, 
-  PhoneCall, Share2, HeartPulse, Check, Phone, X, AlertTriangle 
+  PhoneCall, Share2, HeartPulse, Check, Phone, X, AlertTriangle, Building2 
 } from 'lucide-react';
 
 const AnimatedCounter: React.FC<{ value: number; duration?: number }> = ({ value, duration = 1200 }) => {
@@ -70,6 +70,7 @@ interface HomeViewProps {
   onAddDonor: () => void;
   onAddRequest: () => void;
   onOpenHealthTips?: () => void;
+  onViewOrganizations?: () => void;
 }
 
 const HomeView: React.FC<HomeViewProps> = ({ 
@@ -82,7 +83,8 @@ const HomeView: React.FC<HomeViewProps> = ({
   onViewRequests,
   onAddDonor,
   onAddRequest,
-  onOpenHealthTips
+  onOpenHealthTips,
+  onViewOrganizations
 }) => {
   const [showCopiedToast, setShowCopiedToast] = useState(false);
   const [showHotlineModal, setShowHotlineModal] = useState(false);
@@ -256,6 +258,22 @@ const HomeView: React.FC<HomeViewProps> = ({
               <span className="block text-[9px] font-bold text-gray-400">Health Tips</span>
             </div>
           </button>
+
+          {/* 5. Volunteer Organizations */}
+          {onViewOrganizations && (
+            <button
+              onClick={onViewOrganizations}
+              className="flex items-center gap-2.5 bg-white hover:bg-teal-50/60 border border-gray-100 hover:border-teal-200 text-gray-800 rounded-2xl px-4 py-2.5 shadow-xs shrink-0 active:scale-95 transition-all group"
+            >
+              <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center group-hover:scale-110 transition-transform shadow-inner">
+                <Building2 size={19} strokeWidth={2.5} />
+              </div>
+              <div className="text-left">
+                <span className="block text-xs font-black text-gray-900 group-hover:text-teal-700 transition-colors">সংগঠনসমূহ</span>
+                <span className="block text-[9px] font-bold text-gray-400">Organizations</span>
+              </div>
+            </button>
+          )}
         </div>
       </div>
 
@@ -365,6 +383,24 @@ const HomeView: React.FC<HomeViewProps> = ({
           </div>
           <span className="text-gray-300 ">→</span>
         </button>
+
+        {onViewOrganizations && (
+          <button 
+            onClick={onViewOrganizations}
+            className="w-full bg-white  p-4 rounded-2xl border border-gray-100  flex items-center justify-between group active:scale-[0.98] transition-all"
+          >
+            <div className="flex items-center gap-3">
+              <div className="bg-teal-50 text-teal-600 p-2.5 rounded-xl group-hover:bg-teal-600 group-hover:text-white transition-colors">
+                <Building2 size={20} />
+              </div>
+              <div className="text-left">
+                <span className="block font-bold text-gray-700">মুক্তাগাছা স্বেচ্ছাসেবী সংগঠন</span>
+                <span className="block text-[10px] font-bold text-gray-400">স্বেচ্ছাসেবী সংগঠনগুলোর তালিকা ও নিবন্ধন</span>
+              </div>
+            </div>
+            <span className="text-gray-300 ">→</span>
+          </button>
+        )}
       </div>
 
     </div>

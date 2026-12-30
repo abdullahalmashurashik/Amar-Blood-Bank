@@ -7,7 +7,7 @@ import { useState, useEffect } from 'react';
 import React from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile } from 'firebase/auth';
 import { collection, getDocs, doc, setDoc, getDoc, getDocFromServer, onSnapshot, updateDoc, deleteDoc, increment, serverTimestamp, query, where, limit } from 'firebase/firestore'; 
-import { Pencil, Droplet, X, Phone, MapPin, Mail, Facebook, History, Trash2, Users, Eye, LogOut, Menu, ShieldCheck, Home, Plus, PlusCircle, User, MessageSquare, Share2, CheckCircle2, Star, Moon, Sun, Search, Copy, Trophy, Compass, Download, Upload, Camera, QrCode, Bookmark, MessageCircle, ExternalLink, Lock, Sparkles, BadgeCheck, Coffee, AlertTriangle, Clock, ChevronDown, ChevronUp } from 'lucide-react';
+import { Pencil, Droplet, X, Phone, MapPin, Mail, Facebook, History, Trash2, Users, Eye, LogOut, Menu, ShieldCheck, Home, Plus, PlusCircle, User, MessageSquare, Share2, CheckCircle2, Star, Moon, Sun, Search, Copy, Trophy, Compass, Download, Upload, Camera, QrCode, Bookmark, MessageCircle, ExternalLink, Lock, Sparkles, BadgeCheck, Coffee, AlertTriangle, Clock, ChevronDown, ChevronUp, Building2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import confetti from 'canvas-confetti';
 import CustomSelect from '@/src/components/ui/CustomSelect';
@@ -37,12 +37,13 @@ import { jsPDF } from 'jspdf';
 import * as XLSX from 'xlsx';
 import SequentialProfileSetup from '@/src/components/SequentialProfileSetup';
 import QRScannerModal from '@/src/components/QRScannerModal';
-import { hasBlueBadge, hasSubmittedBasicInfo } from '@/src/utils/profile';
+import { hasBlueBadge, hasSubmittedBasicInfo, isUserOnline } from '@/src/utils/profile';
 import BasicInfoModal from '@/src/components/BasicInfoModal';
 import FeedbackModal from '@/src/components/FeedbackModal';
 import TopBar from '@/src/components/TopBar';
 import UnifiedMap from '@/src/components/DonorMap';
 import LocationPickerMap from '@/src/components/LocationPickerMap';
+import OrganizationsCorner from '@/src/components/OrganizationsCorner';
 import { requestNotificationPermission } from '@/src/lib/fcm';
 
 let onConnectionErrorCallback: ((msg: string) => void) | null = null;
@@ -89,9 +90,11 @@ const DonorCard: React.FC<{
   donor: Donor, 
   showDetails: boolean, 
   isMe?: boolean, 
+  currentUserUid?: string | null,
   onProfileClick: (uid: string) => void,
-  onIncompleteContactClick?: () => void
-}> = React.memo(({ donor, showDetails, isMe, onProfileClick, onIncompleteContactClick }) => {
+  onIncompleteContactClick?: () => void,
+  onStartChat?: (uid: string) => void
+}> = React.memo(({ donor, showDetails, isMe, currentUserUid, onProfileClick, onIncompleteContactClick, onStartChat }) => {
   const [showQR, setShowQR] = useState(false);
   const donationCount = donor.donationHistory?.length || 0;
   const lastDonationDate = donor.donationHistory && donor.donationHistory.length > 0 ? donor.donationHistory[donor.donationHistory.length - 1] : donor.lastDonationDate;
@@ -169,6 +172,13 @@ const DonorCard: React.FC<{
                 </div>
               )}
             </div>
+            {isUserOnline(donor, currentUserUid) && (
+              <span
+                title="অনলাইনে আছেন"
+                aria-label="অনলাইনে আছেন"
+                className="absolute bottom-1 right-0 sm:bottom-1.5 sm:right-0.5 w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-[#31A24C] border-2 border-white shadow-xs z-20"
+              />
+            )}
             <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-white px-2 sm:px-3.5 py-0.5 rounded-full border border-red-100 shadow-md flex items-center justify-center z-10 min-w-[36px] sm:min-w-[42px]">
                <span className="text-[10px] sm:text-[13px] font-black text-red-600 leading-none">{donor.bloodGroup}</span>
             </div>
@@ -233,6 +243,14 @@ const DonorCard: React.FC<{
               <span className="break-words line-clamp-1">
                 {addressText}
               </span>
+            </div>
+          )}
+
+          {/* Volunteer Organization Row */}
+          {donor.organizationName && donor.organizationName.trim() !== '' && (
+            <div className="mt-1 flex items-center gap-1.5 text-[11px] sm:text-xs text-teal-700 font-bold overflow-hidden">
+              <Building2 size={12} className="text-teal-600 shrink-0 sm:w-3.5 sm:h-3.5" />
+              <span className="truncate">{donor.organizationName}</span>
             </div>
           )}
 
@@ -305,6 +323,22 @@ const DonorCard: React.FC<{
                     >
                       <img src={ICONS.email} alt="Email" loading="lazy" decoding="async" className="w-full h-full object-contain" />
                     </a>
+                  )}
+
+                  {/* Messaging Button */}
+                  {onStartChat && !isMe && donor.uid && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onStartChat(donor.uid);
+                      }}
+                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#0084FF] hover:bg-[#0073E6] text-white flex items-center justify-center transition-all active:scale-95 shrink-0 cursor-pointer shadow-sm"
+                      title="মেসেজ পাঠান"
+                      aria-label="মেসেজ পাঠান"
+                    >
+                      <MessageCircle size={14} className="sm:w-4 sm:h-4 fill-white/20" />
+                    </button>
                   )}
 
                   {/* QR Code Button */}
@@ -1082,7 +1116,7 @@ export default function App() {
     });
   };
 
-  const [view, setView] = useState<'home' | 'list' | 'requests' | 'profile' | 'admin' | 'referrals'>('home');
+  const [view, setView] = useState<'home' | 'list' | 'requests' | 'profile' | 'admin' | 'referrals' | 'organizations'>('home');
   const [donors, setDonors] = useState<Donor[]>(INITIAL_DONORS);
   const [showInAppBrowserWarning, setShowInAppBrowserWarning] = useState(false);
 
@@ -1498,6 +1532,54 @@ export default function App() {
 
     return () => unsubUnread();
   }, [user]);
+
+  // Lightweight, quota-efficient online presence heartbeat for the signed-in user
+  useEffect(() => {
+    if (!user?.uid || !myProfile?.uid) return;
+    const uid = user.uid;
+    let lastWriteAt = 0;
+
+    const writePresence = (online: boolean, force = false) => {
+      const now = Date.now();
+      if (!force && now - lastWriteAt < 2 * 60 * 1000) return;
+      lastWriteAt = now;
+      updateDoc(doc(db, 'donors', uid), {
+        isOnline: online,
+        lastActiveAt: now,
+      }).catch(() => {
+        // Silently ignore transient network/permission errors on presence ping
+      });
+    };
+
+    writePresence(true, true);
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        writePresence(true, true);
+      }
+    }, 150000);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        writePresence(true, false);
+      }
+    };
+
+    const handleUnload = () => {
+      writePresence(false, true);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handleUnload);
+    window.addEventListener('beforeunload', handleUnload);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handleUnload);
+      window.removeEventListener('beforeunload', handleUnload);
+    };
+  }, [user?.uid, myProfile?.uid]);
 
   useEffect(() => {
     onConnectionErrorCallback = (msg) => {
@@ -2255,9 +2337,19 @@ export default function App() {
                   setView('requests');
                 }}
                 onOpenHealthTips={() => setShowHealthTips(true)}
+                onViewOrganizations={() => setView('organizations')}
               />
             ))}
-            {view === 'referrals' && user ? <ReferralDashboard user={user} profile={myProfile} donors={donors} onBack={() => setView('home')} /> : 
+            {view === 'organizations' ? (
+              <OrganizationsCorner
+                user={user}
+                profile={myProfile}
+                isAdmin={isAdminAuth}
+                onBack={() => setView('home')}
+                onRequireSignIn={handleGoogleSignIn}
+              />
+            ) :
+             view === 'referrals' && user ? <ReferralDashboard user={user} profile={myProfile} donors={donors} onBack={() => setView('home')} /> : 
              view === 'profile' && user ? <ProfileView user={user} profile={myProfile} onUpdate={setMyProfile} onViewChange={setView} donors={donors} bloodRequests={bloodRequests} refreshData={refreshData} onOpenAdmin={() => setView('admin')} onEditRequest={handleEditRequest} onDeleteRequest={handleDeleteRequest} completion={profileCompletion} onOpenSetup={() => setShowSetupModal(true)} /> : 
             !isProfileComplete ? (
               <div className="flex flex-col items-center justify-center pt-20 text-center space-y-6">
@@ -2630,7 +2722,7 @@ export default function App() {
                                             transition={{ duration: 0.2 }}
                                             className="w-full min-w-0 box-border"
                                         >
-                                            <DonorCard donor={donor} showDetails={!!user} isMe={donor.uid === user?.uid} onProfileClick={setSelectedDonorUid} onIncompleteContactClick={() => setShowCompletionPrompt(true)} />
+                                            <DonorCard donor={donor} showDetails={!!user} isMe={donor.uid === user?.uid} currentUserUid={user?.uid} onProfileClick={setSelectedDonorUid} onIncompleteContactClick={() => setShowCompletionPrompt(true)} onStartChat={(uid) => { if (user) { setChatOtherUid(uid); setShowChats(true); } else { handleGoogleSignIn(); } }} />
                                         </motion.div>
                                             <ReviewSection donorUid={donor.uid} currentUser={user} isAdmin={isAdminAuth} />
                                         </div>
@@ -2748,7 +2840,7 @@ export default function App() {
                                     <div className="grid gap-4 w-full">
                                         {available.slice(0, visibleAvailableCount).map(donor => (
                                             <div key={donor.uid} className="w-full min-w-0 box-border">
-                                                <DonorCard donor={donor} showDetails={!!user} isMe={donor.uid === user?.uid} onProfileClick={setSelectedDonorUid} onIncompleteContactClick={() => setShowCompletionPrompt(true)} />
+                                                <DonorCard donor={donor} showDetails={!!user} isMe={donor.uid === user?.uid} currentUserUid={user?.uid} onProfileClick={setSelectedDonorUid} onIncompleteContactClick={() => setShowCompletionPrompt(true)} onStartChat={(uid) => { if (user) { setChatOtherUid(uid); setShowChats(true); } else { handleGoogleSignIn(); } }} />
                                             </div>
                                         ))}
                                     </div>
@@ -2796,7 +2888,7 @@ export default function App() {
                                     <div className="grid gap-4 opacity-80 w-full">
                                         {unavailable.slice(0, visibleUnavailableCount).map(donor => (
                                             <div key={donor.uid} className="w-full min-w-0 box-border">
-                                                <DonorCard donor={donor} showDetails={!!user} isMe={donor.uid === user?.uid} onProfileClick={setSelectedDonorUid} onIncompleteContactClick={() => setShowCompletionPrompt(true)} />
+                                                <DonorCard donor={donor} showDetails={!!user} isMe={donor.uid === user?.uid} currentUserUid={user?.uid} onProfileClick={setSelectedDonorUid} onIncompleteContactClick={() => setShowCompletionPrompt(true)} onStartChat={(uid) => { if (user) { setChatOtherUid(uid); setShowChats(true); } else { handleGoogleSignIn(); } }} />
                                             </div>
                                         ))}
                                     </div>
@@ -2886,8 +2978,12 @@ export default function App() {
                 isProfileComplete={isProfileComplete}
                 onIncompleteContactClick={() => setShowCompletionPrompt(true)}
                 onStartChat={(otherUid) => {
-                  setShowChats(true);
-                  setChatOtherUid(otherUid);
+                  if (user) {
+                    setShowChats(true);
+                    setChatOtherUid(otherUid);
+                  } else {
+                    handleGoogleSignIn();
+                  }
                 }}
                 onClose={() => setSelectedDonorUid(null)} 
               />
@@ -2971,6 +3067,7 @@ export default function App() {
             }}
             onProfile={() => setView('profile')}
             onReferrals={() => setView('referrals')}
+            onOrganizations={() => setView('organizations')}
             onChats={() => setShowChats(true)}
             onQRScanner={() => setShowQRScanner(true)}
             onNearMe={handleDonorNearMe}
@@ -3259,6 +3356,28 @@ function ProfileView({
   }, [profile]);
 
   const [loading, setLoading] = useState(false);
+  const [approvedOrgs, setApprovedOrgs] = useState<{ id: string; name: string }[]>([]);
+
+  React.useEffect(() => {
+    if (!isEditing) return;
+    let active = true;
+    const q = query(collection(db, 'organizations'), where('status', '==', 'approved'), limit(100));
+    getDocs(q)
+      .then((snap) => {
+        if (!active) return;
+        const list = snap.docs
+          .map((d) => ({ id: d.id, name: String((d.data() as any).name || '').trim() }))
+          .filter((o) => o.name);
+        list.sort((a, b) => a.name.localeCompare(b.name, 'bn'));
+        setApprovedOrgs(list);
+      })
+      .catch((err) => {
+        console.warn('Error loading approved organizations:', err);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isEditing]);
   const [copied, setCopied] = useState(false);
   const [showCopyToast, setShowCopyToast] = useState(false);
 
@@ -3464,20 +3583,15 @@ function ProfileView({
           formData.photoURL?.trim()
         );
 
-        // Sanitize & compress images if needed
+        // Sanitize & compress image if needed
         let safePhotoURL = formData.photoURL;
-        let safeCoverURL = formData.coverURL;
         if (safePhotoURL && safePhotoURL.length > 300000) {
           safePhotoURL = await compressImage(safePhotoURL, 400, 400, 0.6);
-        }
-        if (safeCoverURL && safeCoverURL.length > 300000) {
-          safeCoverURL = await compressImage(safeCoverURL, 600, 300, 0.6);
         }
 
         const updatedData: Donor = { 
           ...formData, 
           photoURL: safePhotoURL,
-          coverURL: safeCoverURL,
           username: formattedUsername,
           ownReferralCode,
           referralCount: formData.referralCount || 0,
@@ -3556,54 +3670,16 @@ function ProfileView({
           </div>
         )}
       </div>
-      {/* Cover Photo Container */}
-      <div className="relative w-full h-44 bg-gradient-to-r from-red-500/10 to-rose-400/10 rounded-3xl overflow-hidden border border-gray-150 shadow-xs mb-4">
-        {formData.coverURL ? (
-          <img 
-            src={formData.coverURL} 
-            alt="Cover" 
-            className="w-full h-full object-cover" 
-            referrerPolicy="no-referrer"
-          />
-        ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-gray-50 text-gray-400">
-            <Camera size={24} className="text-gray-300 animate-pulse" />
-            <span className="text-[10px] font-black uppercase tracking-wider text-gray-400 mt-1">কভার ফটো নেই</span>
-          </div>
-        )}
-        
-        {isEditing && (
-          <label className="absolute bottom-3 right-3 bg-black/60 text-white px-3 py-1.5 rounded-xl cursor-pointer hover:bg-black/80 transition-colors flex items-center gap-1.5 text-xs font-black shadow-sm backdrop-blur-xs">
-            <Camera size={14} />
-            <span>কভার পরিবর্তন</span>
-            <input 
-              type="file" 
-              accept="image/*" 
-              className="hidden" 
-              onChange={async (e) => {
-                const file = e.target.files?.[0];
-                if (file) {
-                  const reader = new FileReader();
-                  reader.onloadend = async () => {
-                    try {
-                      const compressed = await compressImage(reader.result as string);
-                      setFormData({...formData, coverURL: compressed});
-                    } catch (err) {
-                      console.error('Cover image compression failed', err);
-                      setFormData({...formData, coverURL: reader.result as string});
-                    }
-                  };
-                  reader.readAsDataURL(file);
-                }
-              }} 
-            />
-          </label>
-        )}
-      </div>
-
-      <div className="flex flex-col items-center mb-6 relative -mt-16 z-10">
+      <div className="flex flex-col items-center mb-6 relative mt-2 z-10">
         <div className="relative">
           <img src={formData.photoURL || getFacebookPhotoURL(formData.facebookURL) || undefined || 'https://via.placeholder.com/150'} className="w-24 h-24 rounded-full border-4 border-white object-cover shadow-md bg-white" referrerPolicy="no-referrer" />
+          {!isEditing && (
+            <span
+              title="অনলাইনে আছেন"
+              aria-label="অনলাইনে আছেন"
+              className="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-[#31A24C] border-[3px] border-white shadow-xs"
+            />
+          )}
           {isEditing && (
             <label className="absolute bottom-0 right-0 bg-emerald-600 text-white p-2 rounded-full cursor-pointer shadow-lg hover:bg-emerald-700 transition-colors border-2 border-white ">
               <Pencil size={14} />
@@ -3632,6 +3708,12 @@ function ProfileView({
           )}
         </div>
         <h3 className="text-xl font-bold mt-4 ">{formData.name}</h3>
+        {formData.organizationName && formData.organizationName.trim() !== '' && (
+          <p className="mt-1.5 px-3 py-1 rounded-full bg-teal-50 text-teal-700 border border-teal-100 text-xs font-black inline-flex items-center gap-1.5 max-w-full">
+            <Building2 size={13} className="shrink-0" />
+            <span className="truncate">{formData.organizationName}</span>
+          </p>
+        )}
         <div className="mt-2 w-full max-w-[200px] flex flex-col items-center gap-1">
           <div className="w-full bg-gray-100  h-2 rounded-full overflow-hidden">
             <motion.div 
@@ -3953,6 +4035,54 @@ function ProfileView({
                     <label className="text-[10px] text-gray-400 ml-1 font-bold">ফেসবুক প্রোফাইল লিংক (ঐচ্ছিক)</label>
                     <input value={formData.facebookURL || ''} onChange={e => setFormData({...formData, facebookURL: e.target.value})} className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-red-500 outline-none" placeholder="ফেসবুক প্রোফাইল লিংক" />
                 </div>
+                <div className="flex flex-col gap-1.5">
+                    <label className="text-[10px] text-gray-400 ml-1 font-bold flex items-center gap-1">
+                      <Building2 size={11} className="text-teal-600" />
+                      স্বেচ্ছাসেবী সংগঠন (ঐচ্ছিক)
+                    </label>
+                    {approvedOrgs.length > 0 && (
+                      <select
+                        value={approvedOrgs.find(o => o.name === formData.organizationName)?.id || ''}
+                        onChange={(e) => {
+                          const selected = approvedOrgs.find(o => o.id === e.target.value);
+                          if (selected) {
+                            setFormData({
+                              ...formData,
+                              organizationId: selected.id,
+                              organizationName: selected.name,
+                            });
+                          } else {
+                            setFormData({
+                              ...formData,
+                              organizationId: '',
+                              organizationName: '',
+                            });
+                          }
+                        }}
+                        className="p-2.5 border border-gray-200 rounded-xl text-sm bg-white focus:ring-1 focus:ring-teal-500 outline-none"
+                      >
+                        <option value="">তালিকা থেকে সংগঠন নির্বাচন করুন...</option>
+                        {approvedOrgs.map((org) => (
+                          <option key={org.id} value={org.id}>{org.name}</option>
+                        ))}
+                      </select>
+                    )}
+                    <input
+                      maxLength={200}
+                      value={formData.organizationName || ''}
+                      onChange={e => {
+                        const val = e.target.value;
+                        const match = approvedOrgs.find(o => o.name === val.trim());
+                        setFormData({
+                          ...formData,
+                          organizationName: val,
+                          organizationId: match ? match.id : '',
+                        });
+                      }}
+                      className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-teal-500 outline-none"
+                      placeholder="আপনার স্বেচ্ছাসেবী সংগঠনের নাম লিখুন"
+                    />
+                </div>
                 
                 <div className="flex flex-col gap-1">
                     <label className="text-[10px] text-gray-400 ml-1 font-bold">প্রোফাইল ছবি <span className="text-red-500">*</span></label>
@@ -4012,63 +4142,6 @@ function ProfileView({
                     </div>
                 </div>
 
-                <div className="flex flex-col gap-1">
-                    <label className="text-[10px] text-gray-400 ml-1 font-bold">কভার ফটো (ঐচ্ছিক)</label>
-                    <input 
-                        value={formData.coverURL || ''} 
-                        onChange={e => setFormData({...formData, coverURL: e.target.value})} 
-                        className="p-2.5 border border-gray-200 rounded-xl text-sm focus:ring-1 focus:ring-red-500 outline-none" 
-                        placeholder="কভার ফটোর লিংক" 
-                    />
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1">
-                        <div className="flex flex-col gap-1">
-                            <label className="text-[10px] font-bold text-gray-400 ml-1 uppercase tracking-tighter">অথবা কভার ফটো আপলোড করুন</label>
-                            <input 
-                                type="file" 
-                                accept="image/*" 
-                                onChange={async (e) => {
-                                  const file = e.target.files?.[0];
-                                  if (file) {
-                                    const reader = new FileReader();
-                                    reader.onloadend = async () => {
-                                      try {
-                                        const compressed = await compressImage(reader.result as string);
-                                        setFormData({...formData, coverURL: compressed});
-                                      } catch (err) {
-                                        console.error('Cover photo compression failed', err);
-                                        setFormData({...formData, coverURL: reader.result as string});
-                                      }
-                                    };
-                                    reader.readAsDataURL(file);
-                                  }
-                                }} 
-                                className="p-2 border border-gray-200 rounded-xl text-xs outline-none focus:ring-1 focus:ring-red-500 bg-gray-50"
-                            />
-                        </div>
-                        {(() => {
-                            const coverPreview = formData.coverURL?.trim();
-                            return (
-                                <div className="flex items-center gap-3 bg-red-50/40 p-2.5 rounded-xl border border-red-100/50">
-                                    <div className="w-12 h-12 rounded-lg border border-red-200 p-0.5 bg-white overflow-hidden shrink-0 shadow-sm">
-                                        {!!coverPreview ? (
-                                            <img src={coverPreview} alt="Cover Preview" className="w-full h-full rounded-lg object-cover" referrerPolicy="no-referrer" />
-                                        ) : (
-                                            <div className="w-full h-full rounded-lg bg-red-50 flex items-center justify-center text-red-500 font-bold text-base">
-                                                C
-                                            </div>
-                                        )}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-[11px] font-bold text-gray-700 leading-tight">কভার প্রিভিউ</p>
-                                        <p className="text-[9px] text-gray-500 truncate font-medium">
-                                            {coverPreview ? 'সফল' : 'নেই'}
-                                        </p>
-                                    </div>
-                                </div>
-                            );
-                        })()}
-                    </div>
-                </div>
                 
                 <div className="bg-gray-50 p-4 rounded-2xl border border-gray-100">
                     <label className="text-xs font-black text-gray-400 uppercase tracking-tighter mb-2 block">রক্তদানের ইতিহাস</label>
@@ -4372,6 +4445,15 @@ function ProfileView({
                     <p className="font-bold text-blue-600 text-base break-all">{formData.facebookURL}</p>
                   </div>
                 )}
+                {formData.organizationName && formData.organizationName.trim() !== '' && (
+                  <div>
+                    <p className="text-gray-500 text-xs mb-1">স্বেচ্ছাসেবী সংগঠন</p>
+                    <p className="font-bold text-teal-700 text-base flex items-center gap-1.5">
+                      <Building2 size={16} className="shrink-0" />
+                      <span>{formData.organizationName}</span>
+                    </p>
+                  </div>
+                )}
                 <div>
                    <p className="text-gray-500 text-xs mb-1">বর্তমান ঠিকানা</p>
                    <p className="font-bold text-gray-900 text-base">
@@ -4584,8 +4666,8 @@ function ProfileView({
                                     union: formData.union || '',
                                     area: formData.area || '',
                                     facebookURL: formData.facebookURL || '',
+                                    organizationName: formData.organizationName || '',
                                     donationHistory: formData.donationHistory || [],
-                                    coverURL: formData.coverURL || '',
                                     photoURL: formData.photoURL || ''
                                 };
                                 const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json' });
@@ -4630,8 +4712,8 @@ function ProfileView({
                                                     union: imported.union || formData.union || '',
                                                     area: imported.area || formData.area || '',
                                                     facebookURL: imported.facebookURL || formData.facebookURL || '',
+                                                    organizationName: imported.organizationName || formData.organizationName || '',
                                                     donationHistory: imported.donationHistory || formData.donationHistory || [],
-                                                    coverURL: imported.coverURL || formData.coverURL || '',
                                                     photoURL: imported.photoURL || formData.photoURL || ''
                                                 };
                                                 setFormData(mergedData);

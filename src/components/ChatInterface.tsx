@@ -4,6 +4,7 @@ import { db, OperationType, handleFirestoreError } from '../lib/firebase';
 import { MessageCircle, Send, ArrowLeft, Check, CornerUpLeft, Copy, X, CheckCircle2, Search, UserPlus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Donor } from '../types';
+import { isUserOnline } from '../utils/profile';
 
 interface ChatMessage {
   id?: string;
@@ -331,7 +332,13 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
         (d.upazila || '').toLowerCase().includes(trimmedQuery)
       );
     })
+    .sort((a, b) => Number(isUserOnline(b, currentUser?.uid)) - Number(isUserOnline(a, currentUser?.uid)))
     .slice(0, 25);
+
+  const stripMembers = donors
+    .filter(d => d.uid && d.uid !== currentUser?.uid && d.name)
+    .sort((a, b) => Number(isUserOnline(b, currentUser?.uid)) - Number(isUserOnline(a, currentUser?.uid)))
+    .slice(0, 15);
 
   return (
     <motion.div
@@ -380,6 +387,75 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
           </div>
         </div>
 
+        {/* Active / Online Users Strip (Messenger Lite style) */}
+        {!trimmedQuery && !showNewChatList && (
+          <div className="px-3 py-2.5 border-b border-gray-100 bg-white overflow-x-auto no-scrollbar shrink-0">
+            <div className="flex items-start gap-3">
+              {/* Current User */}
+              <div className="flex flex-col items-center gap-1 shrink-0 w-14">
+                <div className="relative">
+                  <div className="w-12 h-12 rounded-full overflow-hidden bg-red-50 border border-gray-100 flex items-center justify-center">
+                    {currentProfile?.photoURL || currentUser?.photoURL ? (
+                      <img
+                        src={currentProfile?.photoURL || currentUser?.photoURL}
+                        alt="আপনি"
+                        className="w-full h-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <span className="text-red-500 font-black text-base">
+                        {(currentProfile?.name || currentUser?.displayName || 'আ').charAt(0)}
+                      </span>
+                    )}
+                  </div>
+                  <span
+                    title="অনলাইনে আছেন"
+                    className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-[#31A24C] border-2 border-white"
+                  />
+                </div>
+                <span className="text-[11px] font-bold text-gray-700 truncate w-full text-center">আপনি</span>
+              </div>
+
+              {stripMembers.map(member => {
+                const online = isUserOnline(member, currentUser?.uid);
+                const firstName = (member.name || 'রক্তদাতা').trim().split(/\s+/)[0];
+                return (
+                  <button
+                    key={member.uid}
+                    type="button"
+                    onClick={() => startDirectChat(member.uid)}
+                    className="flex flex-col items-center gap-1 shrink-0 w-14 active:scale-95 transition-transform"
+                  >
+                    <div className="relative">
+                      <div className="w-12 h-12 rounded-full overflow-hidden bg-red-50 border border-gray-100 flex items-center justify-center">
+                        {member.photoURL ? (
+                          <img
+                            src={member.photoURL}
+                            alt={member.name}
+                            loading="lazy"
+                            decoding="async"
+                            className="w-full h-full object-cover"
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <span className="text-red-500 font-black text-base">{firstName.charAt(0)}</span>
+                        )}
+                      </div>
+                      {online && (
+                        <span
+                          title="অনলাইনে আছেন"
+                          className="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-[#31A24C] border-2 border-white"
+                        />
+                      )}
+                    </div>
+                    <span className="text-[11px] font-bold text-gray-700 truncate w-full text-center">{firstName}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {showNewChatList || trimmedQuery ? (
             <>
@@ -395,11 +471,19 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                     onClick={() => startDirectChat(member.uid)}
                     className="w-full flex items-center gap-3 p-2.5 rounded-2xl text-left transition-all border bg-white hover:bg-red-50/40 border-gray-100"
                   >
-                    <div className="w-10 h-10 rounded-full overflow-hidden bg-red-50 border border-gray-100 flex items-center justify-center shrink-0">
-                      {member.photoURL ? (
-                        <img src={member.photoURL} alt={member.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="text-red-500 font-black text-sm">{(member.name || 'র').charAt(0)}</span>
+                    <div className="relative shrink-0">
+                      <div className="w-10 h-10 rounded-full overflow-hidden bg-red-50 border border-gray-100 flex items-center justify-center">
+                        {member.photoURL ? (
+                          <img src={member.photoURL} alt={member.name} loading="lazy" decoding="async" className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                        ) : (
+                          <span className="text-red-500 font-black text-sm">{(member.name || 'র').charAt(0)}</span>
+                        )}
+                      </div>
+                      {isUserOnline(member, currentUser?.uid) && (
+                        <span
+                          title="অনলাইনে আছেন"
+                          className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#31A24C] border-2 border-white"
+                        />
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
@@ -463,6 +547,12 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                           <div className="text-red-500 font-black text-lg">{otherName.charAt(0)}</div>
                         )}
                       </div>
+                      {isUserOnline(otherDonor, currentUser?.uid) && (
+                        <span
+                          title="অনলাইনে আছেন"
+                          className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-[#31A24C] border-2 border-white rounded-full"
+                        />
+                      )}
                       {chat.unreadBy?.includes(currentUser?.uid) && (
                         <span className="absolute top-0 right-0 w-3 h-3 bg-red-600 border-2 border-white rounded-full"></span>
                       )}
@@ -501,11 +591,19 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                 <ArrowLeft size={20} className="text-gray-600" />
               </button>
 
-              <div className="w-10 h-10 rounded-full overflow-hidden bg-red-50 border border-gray-100 flex items-center justify-center shrink-0">
-                {otherParticipant?.photoURL ? (
-                  <img src={otherParticipant.photoURL} alt={otherParticipant.name} className="w-full h-full object-cover" />
-                ) : (
-                  <div className="text-red-500 font-black text-base">{(otherParticipant?.name || 'র').charAt(0)}</div>
+              <div className="relative shrink-0">
+                <div className="w-10 h-10 rounded-full overflow-hidden bg-red-50 border border-gray-100 flex items-center justify-center">
+                  {otherParticipant?.photoURL ? (
+                    <img src={otherParticipant.photoURL} alt={otherParticipant.name} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  ) : (
+                    <div className="text-red-500 font-black text-base">{(otherParticipant?.name || 'র').charAt(0)}</div>
+                  )}
+                </div>
+                {isUserOnline(otherParticipant, currentUser?.uid) && (
+                  <span
+                    title="অনলাইনে আছেন"
+                    className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#31A24C] border-2 border-white"
+                  />
                 )}
               </div>
 
@@ -513,10 +611,16 @@ export const ChatInterface: React.FC<ChatInterfaceProps> = ({
                 <h3 className="text-sm font-black text-gray-900 truncate">
                   {otherParticipant?.name || 'রক্তদাতা'}
                 </h3>
-                <p className="text-[10px] font-bold text-emerald-600 flex items-center gap-1 mt-0.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                  সরাসরি যোগাযোগ চ্যাটরুম
-                </p>
+                {isUserOnline(otherParticipant, currentUser?.uid) ? (
+                  <p className="text-[10px] font-bold text-[#31A24C] flex items-center gap-1 mt-0.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#31A24C]"></span>
+                    অনলাইনে আছেন
+                  </p>
+                ) : (
+                  <p className="text-[10px] font-bold text-gray-400 mt-0.5">
+                    সরাসরি যোগাযোগ চ্যাটরুম
+                  </p>
+                )}
               </div>
             </div>
 

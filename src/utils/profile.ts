@@ -91,3 +91,36 @@ export const getDonorTimestamp = (donor: Donor | null | undefined): number => {
 
   return 0;
 };
+
+const ONLINE_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
+ * Checks whether a donor/user is currently online.
+ * Returns true if it is the current signed-in user, or if isOnline is not explicitly false
+ * and lastActiveAt was recorded within the last 5 minutes.
+ */
+export const isUserOnline = (
+  donor: Partial<Donor> | null | undefined,
+  currentUid?: string | null
+): boolean => {
+  if (!donor) return false;
+  if (currentUid && donor.uid === currentUid) return true;
+  if (donor.isOnline === false) return false;
+
+  const raw: any = donor.lastActiveAt;
+  if (!raw) return false;
+
+  let ts = 0;
+  if (typeof raw === 'number') {
+    ts = raw;
+  } else if (typeof raw === 'object' && typeof raw.seconds === 'number') {
+    ts = raw.seconds * 1000;
+  } else if (typeof raw === 'string') {
+    const parsed = new Date(raw).getTime();
+    if (!isNaN(parsed)) ts = parsed;
+  }
+
+  if (ts <= 0) return false;
+  return Date.now() - ts < ONLINE_TIMEOUT_MS;
+};
+
